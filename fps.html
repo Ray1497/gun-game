@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>單檔 HTML 多人連線 3D FPS</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; font-family: sans-serif; color: #fff; user-select: none; }
+    #ui {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.78); z-index: 10;
+    }
+    .panel {
+      background: #1e1e2e; padding: 24px 32px; border-radius: 12px;
+      box-shadow: 0 0 25px rgba(0, 255, 255, 0.25); text-align: center; min-width: 320px;
+    }
+    input, button {
+      padding: 10px 14px; margin: 6px; border-radius: 6px; border: none; font-size: 15px;
+    }
+    input { background: #2d2d44; color: #fff; width: 180px; }
+    button { background: #00d2ff; color: #000; font-weight: bold; cursor: pointer; }
+    button:hover { background: #3ae0ff; }
+    #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+    #crosshair {
+      position: absolute; top: 50%; left: 50%; width: 14px; height: 14px;
+      transform: translate(-50%, -50%); border: 2px solid #0ff; border-radius: 50%;
+    }
+    #stats {
+      position: absolute; top: 16px; left: 20px; font-size: 18px;
+      text-shadow: 0 0 6px #000; line-height: 1.6;
+    }
+    #roomInfo {
+      position: absolute; top: 16px; right: 20px; font-size: 15px;
+      background: rgba(0,0,0,0.5); padding: 8px 12px; border-radius: 8px;
+    }
+    #statusMsg { margin-top: 10px; font-size: 14px; color: #aaa; }
+  </style>
+  <!-- 從 CDN 引入 Three.js 與 PeerJS -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+</head>
+<body>
+
+  <!-- 大廳 / 連線介面 -->
+  <div id="ui">
+    <div class="panel">
+      <h2 style="margin-top:0; color:#0ff;">霓虹方塊 FPS (P2P)</h2>
+      <p style="font-size:13px; color:#ccc;">WASD 移動 / Space 跳躍 / R 換彈 / 左鍵射擊 / Esc 釋放滑鼠</p>
+      <div>
+        <button id="hostBtn">建立房間 (當房主)</button>
+      </div>
+      <div style="margin-top:12px;">
+        <input id="joinId" placeholder="輸入 4 位數房號" maxlength="4" />
+        <button id="joinBtn">加入房間</button>
+      </div>
+      <div style="margin-top:12px;">
+        <button id="soloBtn" style="background:#ff9f43;">先單機進場測試</button>
+      </div>
+      <div id="statusMsg">尚未連線</div>
+    </div>
+  </div>
+
+  <!-- 遊戲中 HUD -->
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="stats">
+      HP: <span id="hp">100</span><br />
+      得分: <span id="score">0</span><br />
+      彈藥: <span id="ammo">10</span> / 10 <span id="reloadTip" style="color:#ff9f43; font-size:14px;"></span>
+    </div>
+    <div id="roomInfo">房號: <span id="myId">無</span></div>
+  </div>
+
+  <script>
+    // ========= 1. 基礎 Three.js 場景設定 =========
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0f19);
+    scene.fog = new THREE.Fog(0x0b0f19, 10, 60);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // 燈光
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const dirLight = new THREE.DirectionalLight(0x00ffff, 0.8);
+    dirLight.position.set(10, 20, 10);
+    scene.add(dirLight);
+
+    // 地板網格
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshStandardMaterial({ color: 0x16213e })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+    scene.add(new THREE.GridHelper(80, 40, 0x00ffff, 0x223355));
+
+    // 掩體柱子
+    const pillarGeo = new THREE.BoxGeometry(2.5, 4, 2.5);
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x303a52 });
+    const pillars = [];
+    for (let i = 0; i < 12; i++) {
+      const mesh = new THREE.Mesh(pillarGeo, pillarMat);
+      const angle = (i / 12) * Math.PI * 2;
+      const radius = 12 + (i % 2) * 8;
+      mesh.position.set(Math.cos(angle) * radius, 2, Math.sin(angle) * radius);
+      scene.add(mesh);
+      pillars.push(mesh);
+    }
+
+    // ========= 2. 玩家狀態與操控 =========
+    let hp = 100;
+    let score = 0;
+    let yaw = 0, pitch = 0;
+    let vy = 0;
+    let isGrounded = true;
+    const playerPos = new THREE.Vector3(0, 1.7, 10);
+    const keys = {};
+    let isPlaying = false;
+
+    const hpEl = document.getElementById('hp');
+    const scoreEl = document.getElementById('score');
+    const statusMsg = document.getElementById('statusMsg');
+
+    // 玩家碰撞半徑 & 柱子半寬
+    const PLAYER_RADIUS = 0.5;
+    const PILLAR_HALF_SIZE = 1.25;
+
+    function resolvePillarCollisions(pos) {
+      for (const pillar of pillars) {
+        const px = pillar.position.x;
+        const pz = pillar.position.z;
+
+        const closestX = Math.max(px - PILLAR_HALF_SIZE, Math.min(pos.x, px + PILLAR_HALF_SIZE));
+        const closestZ = Math.max(pz - PILLAR_HALF_SIZE, Math.min(pos.z, pz + PILLAR_HALF_SIZE));
+
+        const dx = pos.x - closestX;
+        const dz = pos.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < PLAYER_RADIUS * PLAYER_RADIUS) {
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            const overlap = PLAYER_RADIUS - dist;
+            pos.x += (dx / dist) * overlap;
+            pos.z += (dz / dist) * overlap;
+          } else {
+            const diffX = PILLAR_HALF_SIZE - Math.abs(pos.x - px);
+            const diffZ = PILLAR_HALF_SIZE - Math.abs(pos.z - pz);
+            if (diffX < diffZ) {
+              pos.x += (pos.x >= px ? 1 : -1) * (diffX + PLAYER_RADIUS);
+            } else {
+              pos.z += (pos.z >= pz ? 1 : -1) * (diffZ + PLAYER_RADIUS);
+            }
+          }
+        }
+      }
+    }
+
+    // 對手（遠端玩家）的 3D 方塊模型
+    const enemyGeo = new THREE.BoxGeometry(0.9, 1.8, 0.9);
+    const enemyMat = new THREE.MeshStandardMaterial({ color: 0xff3f34 });
+    const enemyMesh = new THREE.Mesh(enemyGeo, enemyMat);
+    enemyMesh.visible = false;
+    enemyMesh.position.set(0, 0.9, -10);
+    scene.add(enemyMesh);
+
+    // 把 camera 加進 scene，子物件（槍）才會跟著渲染出來
+    scene.add(camera);
+
+    // 建立一把科幻雷射槍 (Group)
+    const gun = new THREE.Group();
+    const gunBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.16, 0.48),
+      new THREE.MeshStandardMaterial({ color: 0x2f3640 })
+    );
+    const gunAccent = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.04, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x0088aa })
+    );
+    gunAccent.position.set(0, 0.07, -0.02);
+
+    const gunGrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.22, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x1e272e })
+    );
+    gunGrip.position.set(0, -0.14, 0.12);
+    gunGrip.rotation.x = 0.25;
+
+    gun.add(gunBody, gunAccent, gunGrip);
+
+    // 設定槍枝在右下角的預設位置
+    const GUN_BASE_POS = new THREE.Vector3(0.28, -0.24, -0.45);
+    gun.position.copy(GUN_BASE_POS);
+    camera.add(gun);
+
+    // 彈藥與換彈狀態
+    const MAX_AMMO = 10;
+    let ammo = MAX_AMMO;
+    let isReloading = false;
+    let gunRecoil = 0;
+    const ammoEl = document.getElementById('ammo');
+    const reloadTipEl = document.getElementById('reloadTip');
+
+    function reload() {
+      if (isReloading || ammo === MAX_AMMO) return;
+      isReloading = true;
+      reloadTipEl.textContent = '(換彈中...)';
+      setTimeout(() => {
+        ammo = MAX_AMMO;
+        ammoEl.textContent = ammo;
+        reloadTipEl.textContent = '';
+        isReloading = false;
+      }, 1200);
+    }
+
+    function startGame() {
+      document.getElementById('ui').style.display = 'none';
+      document.getElementById('hud').style.display = 'block';
+      isPlaying = true;
+      renderer.domElement.requestPointerLock();
+    }
+
+    renderer.domElement.addEventListener('click', () => {
+      if (isPlaying && document.pointerLockElement !== renderer.domElement) {
+        renderer.domElement.requestPointerLock();
+      } else if (isPlaying && document.pointerLockElement === renderer.domElement) {
+        shoot();
+      }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== renderer.domElement) return;
+      yaw -= e.movementX * 0.0025;
+      pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch - e.movementY * 0.0025));
+    });
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Space' && isGrounded && isPlaying) {
+        vy = 7;
+        isGrounded = false;
+      }
+      if (e.code === 'KeyR' && isPlaying) {
+        reload();
+      }
+    });
+    window.addEventListener('keyup', (e) => keys[e.code] = false);
+
+    // ========= 3. 射擊與雷射特效 =========
+    const raycaster = new THREE.Raycaster();
+
+    function spawnLaser(start, end, color = 0x00ffff) {
+      const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
+      const mat = new THREE.LineBasicMaterial({ color });
+      const line = new THREE.Line(geo, mat);
+      scene.add(line);
+      setTimeout(() => scene.remove(line), 80);
+    }
+
+    function shoot() {
+      if (isReloading) return;
+      if (ammo <= 0) {
+        reload();
+        return;
+      }
+
+      ammo -= 1;
+      ammoEl.textContent = ammo;
+      gunRecoil = 0.08;
+
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hitTargets = enemyMesh.visible ? [enemyMesh, ...pillars] : pillars;
+      const hits = raycaster.intersectObjects(hitTargets);
+
+      const start = new THREE.Vector3(0, 0.04, -0.26);
+      gun.localToWorld(start);
+      let end = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(50));
+
+      let hitEnemy = false;
+      if (hits.length > 0) {
+        end = hits[0].point;
+        if (hits[0].object === enemyMesh) {
+          hitEnemy = true;
+        }
+      }
+      spawnLaser(start, end, hitEnemy ? 0xffff00 : 0x00ffff);
+
+      if (conn && conn.open) {
+        conn.send({ type: 'shoot', start: start.toArray(), end: end.toArray(), hit: hitEnemy });
+      }
+    }
+
+    function respawn() {
+      hp = 100;
+      hpEl.textContent = hp;
+      playerPos.set((Math.random() - 0.5) * 20, 1.7, (Math.random() - 0.5) * 20);
+    }
+
+    // ========= 4. PeerJS 多人連線（4 位數短房號）=========
+    let peer = null;
+    let conn = null;
+    const ROOM_PREFIX = 'neonfps-';
+
+    function setupConnection(connection) {
+      conn = connection;
+      conn.on('open', () => {
+        statusMsg.textContent = '連線成功！準備進場...';
+        enemyMesh.visible = true;
+        setTimeout(startGame, 600);
+      });
+      conn.on('data', (data) => {
+        if (data.type === 'state') {
+          enemyMesh.visible = true;
+          enemyMesh.position.set(data.x, data.y - 0.8, data.z);
+          enemyMesh.rotation.y = data.yaw;
+        } else if (data.type === 'shoot') {
+          spawnLaser(
+            new THREE.Vector3().fromArray(data.start),
+            new THREE.Vector3().fromArray(data.end),
+            0xff3f34
+          );
+          if (data.hit) {
+            hp -= 25;
+            if (hp <= 0) {
+              conn.send({ type: 'kill' });
+              respawn();
+            } else {
+              hpEl.textContent = hp;
+            }
+          }
+        } else if (data.type === 'kill') {
+          score += 1;
+          scoreEl.textContent = score;
+        }
+      });
+    }
+
+    document.getElementById('hostBtn').onclick = () => {
+      statusMsg.textContent = '建立房間中...';
+      const shortCode = Math.floor(1000 + Math.random() * 9000).toString();
+      peer = new Peer(ROOM_PREFIX + shortCode);
+
+      peer.on('open', () => {
+        document.getElementById('myId').textContent = shortCode;
+        statusMsg.innerHTML = `房號已建立：<b style="font-size:20px; color:#0ff;">${shortCode}</b><br>把這 4 位數字告訴朋友！等待加入中...`;
+      });
+      peer.on('error', () => {
+        statusMsg.textContent = '房號重複或連線錯誤，請再點一次建立房間！';
+      });
+      peer.on('connection', (connection) => {
+        setupConnection(connection);
+      });
+    };
+
+    document.getElementById('joinBtn').onclick = () => {
+      const shortCode = document.getElementById('joinId').value.trim();
+      if (!shortCode) return;
+      statusMsg.textContent = '連線中...';
+      peer = new Peer();
+      peer.on('open', () => {
+        document.getElementById('myId').textContent = shortCode;
+        setupConnection(peer.connect(ROOM_PREFIX + shortCode));
+      });
+    };
+
+    document.getElementById('soloBtn').onclick = () => {
+      startGame();
+    };
+
+    // ========= 5. 遊戲主迴圈 =========
+    let lastTime = performance.now();
+    let lastSync = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (isPlaying) {
+        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const move = new THREE.Vector3();
+        if (keys['KeyW']) move.add(forward);
+        if (keys['KeyS']) move.sub(forward);
+        if (keys['KeyD']) move.add(right);
+        if (keys['KeyA']) move.sub(right);
+        if (move.lengthSq() > 0) {
+          move.normalize().multiplyScalar(8 * dt);
+          playerPos.add(move);
+        }
+        resolvePillarCollisions(playerPos);
+
+        vy -= 18 * dt;
+        playerPos.y += vy * dt;
+        if (playerPos.y <= 1.7) {
+          playerPos.y = 1.7;
+          vy = 0;
+          isGrounded = true;
+        }
+
+        playerPos.x = Math.max(-38, Math.min(38, playerPos.x));
+        playerPos.z = Math.max(-38, Math.min(38, playerPos.z));
+
+        camera.position.copy(playerPos);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+
+        gunRecoil = THREE.MathUtils.lerp(gunRecoil, 0, Math.min(1, dt * 15));
+        gun.position.z = GUN_BASE_POS.z + gunRecoil;
+
+        const targetRotX = isReloading ? -0.6 : gunRecoil * 1.5;
+        gun.rotation.x = THREE.MathUtils.lerp(gun.rotation.x, targetRotX, Math.min(1, dt * 12));
+
+        if (conn && conn.open && now - lastSync > 33) {
+          conn.send({
+            type: 'state',
+            x: playerPos.x,
+            y: playerPos.y,
+            z: playerPos.z,
+            yaw
+          });
+          lastSync = now;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate(performance.now());
+  </script>
+</body>
+</html>
