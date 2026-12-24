@@ -32,7 +32,24 @@
       position: absolute; top: 16px; right: 20px; font-size: 15px;
       background: rgba(0,0,0,0.5); padding: 8px 12px; border-radius: 8px;
     }
+    #scoreboard {
+      position: absolute; top: 64px; right: 20px; font-size: 14px;
+      background: rgba(0, 0, 0, 0.55); padding: 10px 14px; border-radius: 8px;
+      border: 1px solid rgba(0, 255, 255, 0.35); min-width: 120px; line-height: 1.7;
+    }
+    .sb-title { color: #0ff; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.2); margin-bottom: 4px; padding-bottom: 2px; }
+    .sb-row { display: flex; justify-content: space-between; gap: 16px; }
     #statusMsg { margin-top: 10px; font-size: 14px; color: #aaa; }
+    #toast {
+      position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+      font-size: 26px; font-weight: bold; color: #ffeb3b;
+      text-shadow: 0 0 10px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    #hitFlash {
+      position: fixed; inset: 0; background: rgba(255, 63, 52, 0.35);
+      pointer-events: none; opacity: 0; transition: opacity 0.15s;
+    }
   </style>
   <!-- 從 CDN 引入 Three.js 與 PeerJS -->
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
@@ -61,6 +78,8 @@
 
   <!-- 遊戲中 HUD -->
   <div id="hud">
+    <div id="hitFlash"></div>
+    <div id="toast"></div>
     <div id="crosshair"></div>
     <div id="stats">
       HP: <span id="hp">100</span><br />
@@ -68,6 +87,11 @@
       彈藥: <span id="ammo">10</span> / 10 <span id="reloadTip" style="color:#ff9f43; font-size:14px;"></span>
     </div>
     <div id="roomInfo">房號: <span id="myId">無</span></div>
+    <div id="scoreboard">
+      <div class="sb-title">記分板</div>
+      <div class="sb-row"><span>我</span><b id="sbMyScore" style="color:#0ff;">0</b></div>
+      <div class="sb-row"><span>對手</span><b id="sbEnemyScore" style="color:#ff5252;">0</b></div>
+    </div>
   </div>
 
   <script>
@@ -109,9 +133,55 @@
       pillars.push(mesh);
     }
 
+    // ========= 音效引擎 (Web Audio API 純程式合成) =========
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playTone(freqStart, freqEnd, duration, type = 'sawtooth', vol = 0.12) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    }
+
+    const sfx = {
+      shoot: () => playTone(880, 180, 0.12, 'sawtooth', 0.1),   // 雷射槍聲
+      hit: () => playTone(520, 900, 0.08, 'triangle', 0.12),   // 擊中音效
+      hurt: () => playTone(160, 70, 0.18, 'square', 0.15),     // 被擊中音效
+      reload: () => playTone(300, 480, 0.15, 'sine', 0.1),     // 換彈音效
+      ko: () => playTone(660, 220, 0.35, 'sawtooth', 0.15),    // 淘汰/重生提示音
+    };
+
+    const toastEl = document.getElementById('toast');
+    const hitFlashEl = document.getElementById('hitFlash');
+    let toastTimer = null;
+
+    function showToast(msg, color = '#ffeb3b', duration = 1400) {
+      toastEl.textContent = msg;
+      toastEl.style.color = color;
+      toastEl.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, duration);
+    }
+
+    function flashHit() {
+      hitFlashEl.style.opacity = '1';
+      setTimeout(() => { hitFlashEl.style.opacity = '0'; }, 120);
+    }
+
     // ========= 2. 玩家狀態與操控 =========
     let hp = 100;
     let score = 0;
+    let enemyScore = 0;
     let yaw = 0, pitch = 0;
     let vy = 0;
     let isGrounded = true;
@@ -121,7 +191,15 @@
 
     const hpEl = document.getElementById('hp');
     const scoreEl = document.getElementById('score');
+    const sbMyScoreEl = document.getElementById('sbMyScore');
+    const sbEnemyScoreEl = document.getElementById('sbEnemyScore');
     const statusMsg = document.getElementById('statusMsg');
+
+    function updateScoreboard() {
+      scoreEl.textContent = score;
+      sbMyScoreEl.textContent = score;
+      sbEnemyScoreEl.textContent = enemyScore;
+    }
 
     // 玩家碰撞半徑 & 柱子半寬
     const PLAYER_RADIUS = 0.5;
@@ -206,6 +284,7 @@
     function reload() {
       if (isReloading || ammo === MAX_AMMO) return;
       isReloading = true;
+      sfx.reload();
       reloadTipEl.textContent = '(換彈中...)';
       setTimeout(() => {
         ammo = MAX_AMMO;
@@ -269,6 +348,7 @@
       ammo -= 1;
       ammoEl.textContent = ammo;
       gunRecoil = 0.08;
+      sfx.shoot();
 
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
       const hitTargets = enemyMesh.visible ? [enemyMesh, ...pillars] : pillars;
@@ -283,6 +363,7 @@
         end = hits[0].point;
         if (hits[0].object === enemyMesh) {
           hitEnemy = true;
+          sfx.hit();
         }
       }
       spawnLaser(start, end, hitEnemy ? 0xffff00 : 0x00ffff);
@@ -296,6 +377,8 @@
       hp = 100;
       hpEl.textContent = hp;
       playerPos.set((Math.random() - 0.5) * 20, 1.7, (Math.random() - 0.5) * 20);
+      sfx.ko();
+      showToast('你已被淘汰！重新進場', '#ff5252', 1600);
     }
 
     // ========= 4. PeerJS 多人連線（4 位數短房號）=========
@@ -322,8 +405,12 @@
             0xff3f34
           );
           if (data.hit) {
+            sfx.hurt();
+            flashHit();
             hp -= 25;
             if (hp <= 0) {
+              enemyScore += 1;
+              updateScoreboard();
               conn.send({ type: 'kill' });
               respawn();
             } else {
@@ -332,7 +419,9 @@
           }
         } else if (data.type === 'kill') {
           score += 1;
-          scoreEl.textContent = score;
+          updateScoreboard();
+          sfx.hit();
+          showToast('淘汰對手！ +1 分', '#00ffcc', 1500);
         }
       });
     }
