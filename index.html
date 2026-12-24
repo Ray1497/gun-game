@@ -236,13 +236,60 @@
       }
     }
 
-    // 對手（遠端玩家）的 3D 方塊模型
-    const enemyGeo = new THREE.BoxGeometry(0.9, 1.8, 0.9);
-    const enemyMat = new THREE.MeshStandardMaterial({ color: 0xff3f34 });
-    const enemyMesh = new THREE.Mesh(enemyGeo, enemyMat);
+    // ========= 對手（精緻版科幻裝甲機器人）=========
+    const enemyMesh = new THREE.Group();
+    const armorMat = new THREE.MeshStandardMaterial({ color: 0xff3f34, roughness: 0.4, metalness: 0.3 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e272e, roughness: 0.6 });
+    const visorMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x00d2ff, emissiveIntensity: 0.8 });
+
+    // 軀幹 + 胸甲核心
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.36), armorMat);
+    torso.position.y = 1.1;
+    const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.08), visorMat);
+    chestCore.position.set(0, 1.18, -0.18); // 面朝 -Z (與視角方向一致)
+
+    // 頭部 + 發光護目鏡（標記為 head，方便判斷爆頭）
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), armorMat);
+    head.position.y = 1.68;
+    head.userData.isHead = true;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.1), visorMat);
+    visor.position.set(0, 1.7, -0.18);
+    visor.userData.isHead = true;
+
+    // 左右肩甲與手臂
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.2), darkMat);
+    leftArm.position.set(-0.44, 1.12, 0);
+    const leftShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.26), armorMat);
+    leftShoulder.position.set(0, 0.24, 0);
+    leftArm.add(leftShoulder);
+
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.2), darkMat);
+    rightArm.position.set(0.44, 1.12, 0);
+    const rightShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.26), armorMat);
+    rightShoulder.position.set(0, 0.24, 0);
+    rightArm.add(rightShoulder);
+
+    // 手上拿一把小雷射槍
+    const enemyGun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.42), darkMat);
+    enemyGun.position.set(0, -0.18, -0.25);
+    const enemyGunTip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.12), visorMat);
+    enemyGunTip.position.set(0, 0.02, -0.24);
+    enemyGun.add(enemyGunTip);
+    rightArm.add(enemyGun);
+
+    // 左右腿
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.24), darkMat);
+    leftLeg.position.set(-0.18, 0.36, 0);
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.24), darkMat);
+    rightLeg.position.set(0.18, 0.36, 0);
+
+    enemyMesh.add(torso, chestCore, head, visor, leftArm, rightArm, leftLeg, rightLeg);
     enemyMesh.visible = false;
-    enemyMesh.position.set(0, 0.9, -10);
+    enemyMesh.position.set(0, 0, -10);
     scene.add(enemyMesh);
+
+    const enemyPrevPos = new THREE.Vector3(0, 0, -10);
+    let enemyWalkPhase = 0;
 
     // 把 camera 加進 scene，子物件（槍）才會跟著渲染出來
     scene.add(camera);
@@ -352,24 +399,39 @@
 
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
       const hitTargets = enemyMesh.visible ? [enemyMesh, ...pillars] : pillars;
-      const hits = raycaster.intersectObjects(hitTargets);
+      // 加上 true 參數，才會偵測到機器人底下的所有子零件
+      const hits = raycaster.intersectObjects(hitTargets, true);
 
       const start = new THREE.Vector3(0, 0.04, -0.26);
       gun.localToWorld(start);
       let end = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(50));
 
       let hitEnemy = false;
+      let isHeadshot = false;
       if (hits.length > 0) {
         end = hits[0].point;
-        if (hits[0].object === enemyMesh) {
-          hitEnemy = true;
-          sfx.hit();
+        let obj = hits[0].object;
+        while (obj) {
+          if (obj === enemyMesh) {
+            hitEnemy = true;
+            isHeadshot = !!hits[0].object.userData.isHead;
+            sfx.hit();
+            if (isHeadshot) showToast('爆頭！', '#ffeb3b', 600);
+            break;
+          }
+          obj = obj.parent;
         }
       }
-      spawnLaser(start, end, hitEnemy ? 0xffff00 : 0x00ffff);
+      spawnLaser(start, end, isHeadshot ? 0xff00ff : (hitEnemy ? 0xffff00 : 0x00ffff));
 
       if (conn && conn.open) {
-        conn.send({ type: 'shoot', start: start.toArray(), end: end.toArray(), hit: hitEnemy });
+        conn.send({
+          type: 'shoot',
+          start: start.toArray(),
+          end: end.toArray(),
+          hit: hitEnemy,
+          headshot: isHeadshot
+        });
       }
     }
 
@@ -396,7 +458,7 @@
       conn.on('data', (data) => {
         if (data.type === 'state') {
           enemyMesh.visible = true;
-          enemyMesh.position.set(data.x, data.y - 0.8, data.z);
+          enemyMesh.position.set(data.x, data.y - 1.7, data.z);
           enemyMesh.rotation.y = data.yaw;
         } else if (data.type === 'shoot') {
           spawnLaser(
@@ -407,7 +469,7 @@
           if (data.hit) {
             sfx.hurt();
             flashHit();
-            hp -= 25;
+            hp -= data.headshot ? 50 : 25;
             if (hp <= 0) {
               enemyScore += 1;
               updateScoreboard();
@@ -502,6 +564,22 @@
 
         const targetRotX = isReloading ? -0.6 : gunRecoil * 1.5;
         gun.rotation.x = THREE.MathUtils.lerp(gun.rotation.x, targetRotX, Math.min(1, dt * 12));
+
+        // 對手走路擺動動畫
+        if (enemyMesh.visible) {
+          const moved = enemyMesh.position.distanceTo(enemyPrevPos);
+          if (moved > 0.01) {
+            enemyWalkPhase += dt * 12;
+            leftLeg.rotation.x = Math.sin(enemyWalkPhase) * 0.5;
+            rightLeg.rotation.x = -Math.sin(enemyWalkPhase) * 0.5;
+            leftArm.rotation.x = -Math.sin(enemyWalkPhase) * 0.4;
+          } else {
+            leftLeg.rotation.x = THREE.MathUtils.lerp(leftLeg.rotation.x, 0, dt * 10);
+            rightLeg.rotation.x = THREE.MathUtils.lerp(rightLeg.rotation.x, 0, dt * 10);
+            leftArm.rotation.x = THREE.MathUtils.lerp(leftArm.rotation.x, 0, dt * 10);
+          }
+          enemyPrevPos.copy(enemyMesh.position);
+        }
 
         if (conn && conn.open && now - lastSync > 33) {
           conn.send({
