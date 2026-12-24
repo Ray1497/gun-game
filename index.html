@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <title>單檔 HTML 多人連線 3D FPS</title>
+  <title>單檔 HTML 多人連線 3D FPS + 限時靶場</title>
   <style>
     body { margin: 0; overflow: hidden; background: #111; font-family: sans-serif; color: #fff; user-select: none; }
     #ui {
@@ -28,6 +28,12 @@
       position: absolute; top: 16px; left: 20px; font-size: 18px;
       text-shadow: 0 0 6px #000; line-height: 1.6;
     }
+    #timerBox {
+      position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+      font-size: 28px; font-weight: bold; color: #ffeb3b;
+      background: rgba(0, 0, 0, 0.55); padding: 6px 18px; border-radius: 10px;
+      border: 1px solid rgba(255, 235, 59, 0.5); display: none;
+    }
     #roomInfo {
       position: absolute; top: 16px; right: 20px; font-size: 15px;
       background: rgba(0,0,0,0.5); padding: 8px 12px; border-radius: 8px;
@@ -40,6 +46,12 @@
     .sb-title { color: #0ff; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.2); margin-bottom: 4px; padding-bottom: 2px; }
     .sb-row { display: flex; justify-content: space-between; gap: 16px; }
     #statusMsg { margin-top: 10px; font-size: 14px; color: #aaa; }
+    #leaderboardPanel {
+      margin-top: 14px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(0, 255, 255, 0.3);
+      border-radius: 8px; padding: 10px 14px; max-height: 160px; overflow-y: auto; text-align: left; font-size: 13px;
+    }
+    .lb-title { color: #0ff; font-weight: bold; margin-bottom: 6px; text-align: center; }
+    .lb-row { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
     #toast {
       position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
       font-size: 26px; font-weight: bold; color: #ffeb3b;
@@ -62,6 +74,9 @@
     <div class="panel">
       <h2 style="margin-top:0; color:#0ff;">霓虹方塊 FPS (P2P)</h2>
       <p style="font-size:13px; color:#ccc;">WASD 移動 / Space 跳躍 / R 換彈 / 左鍵射擊 / Esc 釋放滑鼠</p>
+      <div style="margin-bottom:10px;">
+        <input id="nicknameInput" placeholder="輸入你的暱稱 (例: 小明)" maxlength="12" style="width:220px; text-align:center;" />
+      </div>
       <div>
         <button id="hostBtn">建立房間 (當房主)</button>
       </div>
@@ -70,9 +85,13 @@
         <button id="joinBtn">加入房間</button>
       </div>
       <div style="margin-top:12px;">
-        <button id="soloBtn" style="background:#ff9f43;">先單機進場測試</button>
+        <button id="rangeBtn" style="background:#ff9f43; width:240px;">🎯 靶場挑戰 (限時 60 秒)</button>
       </div>
       <div id="statusMsg">尚未連線</div>
+      <div id="leaderboardPanel">
+        <div class="lb-title">🏆 靶場最高分排行榜 Top 10</div>
+        <div id="leaderboardList">載入中...</div>
+      </div>
     </div>
   </div>
 
@@ -80,6 +99,7 @@
   <div id="hud">
     <div id="hitFlash"></div>
     <div id="toast"></div>
+    <div id="timerBox">60s</div>
     <div id="crosshair"></div>
     <div id="stats">
       HP: <span id="hp">100</span><br />
@@ -154,15 +174,17 @@
     }
 
     const sfx = {
-      shoot: () => playTone(880, 180, 0.12, 'sawtooth', 0.1),   // 雷射槍聲
-      hit: () => playTone(520, 900, 0.08, 'triangle', 0.12),   // 擊中音效
-      hurt: () => playTone(160, 70, 0.18, 'square', 0.15),     // 被擊中音效
-      reload: () => playTone(300, 480, 0.15, 'sine', 0.1),     // 換彈音效
-      ko: () => playTone(660, 220, 0.35, 'sawtooth', 0.15),    // 淘汰/重生提示音
+      shoot: () => playTone(880, 180, 0.12, 'sawtooth', 0.1),
+      hit: () => playTone(520, 900, 0.08, 'triangle', 0.12),
+      hurt: () => playTone(160, 70, 0.18, 'square', 0.15),
+      reload: () => playTone(300, 480, 0.15, 'sine', 0.1),
+      ko: () => playTone(660, 220, 0.35, 'sawtooth', 0.15),
+      finish: () => playTone(440, 880, 0.4, 'triangle', 0.16),
     };
 
     const toastEl = document.getElementById('toast');
     const hitFlashEl = document.getElementById('hitFlash');
+    const timerBoxEl = document.getElementById('timerBox');
     let toastTimer = null;
 
     function showToast(msg, color = '#ffeb3b', duration = 1400) {
@@ -176,6 +198,168 @@
     function flashHit() {
       hitFlashEl.style.opacity = '1';
       setTimeout(() => { hitFlashEl.style.opacity = '0'; }, 120);
+    }
+
+    // ========= 靶場最高分排行榜 (Firebase) =========
+    const https://gun-game-ff6a6-default-rtdb.firebaseio.com/ = 'https://你的專案名稱-default-rtdb.firebaseio.com'; // ← 換成你的 Firebase 網址
+    let myNickname = '匿名特工';
+
+    function getCleanNickname() {
+      const raw = document.getElementById('nicknameInput').value.trim();
+      return (raw || '匿名特工').replace(/[.#$[\]/]/g, '');
+    }
+
+    async function loadLeaderboard() {
+      const listEl = document.getElementById('leaderboardList');
+      if (https://gun-game-ff6a6-default-rtdb.firebaseio.com/.includes('你的專案名稱')) {
+        listEl.textContent = '請先填入 Firebase 網址';
+        return;
+      }
+      try {
+        const res = await fetch(`${https://gun-game-ff6a6-default-rtdb.firebaseio.com/}/range_leaderboard.json`);
+        const data = await res.json();
+        if (!data) {
+          listEl.textContent = '目前還沒有紀錄，快來當第一名！';
+          return;
+        }
+        const sorted = Object.entries(data)
+          .map(([name, info]) => ({ name, targets: info.targets || 0 }))
+          .sort((a, b) => b.targets - a.targets)
+          .slice(0, 10);
+
+        listEl.innerHTML = sorted.map((p, i) =>
+          `<div class="lb-row"><span>#${i + 1} ${p.name}</span><b style="color:#ffeb3b;">${p.targets} 靶</b></div>`
+        ).join('');
+      } catch (e) {
+        listEl.textContent = '排行榜讀取失敗';
+      }
+    }
+
+    // 挑戰結束時，若打破自己最高紀錄才更新
+    async function saveTargetRecord(targetsHit) {
+      if (https://gun-game-ff6a6-default-rtdb.firebaseio.com/.includes('你的專案名稱')) return;
+      try {
+        const url = `${https://gun-game-ff6a6-default-rtdb.firebaseio.com/}/range_leaderboard/${encodeURIComponent(myNickname)}.json`;
+        const res = await fetch(url);
+        const current = (await res.json()) || { targets: 0 };
+        if (targetsHit > (current.targets || 0)) {
+          await fetch(url, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ targets: targetsHit })
+          });
+        }
+      } catch (e) {
+        console.error('寫入排行榜失敗', e);
+      }
+    }
+
+    loadLeaderboard();
+
+    // ========= 靶場系統 (60 秒限時打靶) =========
+    let isRangeMode = false;
+    let rangeTimeLeft = 60;
+    let rangeTimerInterval = null;
+    const targets = [];
+
+    function createTargetMesh() {
+      const group = new THREE.Group();
+      const outer = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.65, 0.65, 0.12, 24),
+        new THREE.MeshStandardMaterial({ color: 0xff3f34, emissive: 0x550000 })
+      );
+      outer.rotation.x = Math.PI / 2;
+
+      const mid = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.42, 0.14, 24),
+        new THREE.MeshStandardMaterial({ color: 0xffffff })
+      );
+      mid.rotation.x = Math.PI / 2;
+
+      const bullseye = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.2, 0.2, 0.16, 24),
+        new THREE.MeshStandardMaterial({ color: 0xffeb3b, emissive: 0xaa8800 })
+      );
+      bullseye.rotation.x = Math.PI / 2;
+
+      group.add(outer, mid, bullseye);
+      return group;
+    }
+
+    function placeTargetRandomly(target) {
+      let x = 0, z = 0;
+      // 避開柱子與玩家正上方
+      for (let attempt = 0; attempt < 20; attempt++) {
+        x = (Math.random() - 0.5) * 34;
+        z = (Math.random() - 0.5) * 34;
+        const tooCloseToPillar = pillars.some(p => Math.hypot(p.position.x - x, p.position.z - z) < 2.6);
+        const tooCloseToPlayer = Math.hypot(playerPos.x - x, playerPos.z - z) < 5;
+        if (!tooCloseToPillar && !tooCloseToPlayer) break;
+      }
+      const y = 1.4 + Math.random() * 2.2;
+      target.position.set(x, y, z);
+      target.lookAt(playerPos.x, y, playerPos.z);
+    }
+
+    function clearTargets() {
+      while (targets.length > 0) {
+        scene.remove(targets.pop());
+      }
+    }
+
+    function startRangeChallenge() {
+      isRangeMode = true;
+      score = 0;
+      enemyScore = 0;
+      ammo = MAX_AMMO;
+      ammoEl.textContent = ammo;
+      updateScoreboard();
+
+      rangeTimeLeft = 60;
+      timerBoxEl.style.display = 'block';
+      timerBoxEl.textContent = `${rangeTimeLeft}s`;
+      document.getElementById('scoreboard').style.display = 'none';
+      document.getElementById('roomInfo').style.display = 'none';
+
+      clearTargets();
+      for (let i = 0; i < 5; i++) {
+        const t = createTargetMesh();
+        placeTargetRandomly(t);
+        scene.add(t);
+        targets.push(t);
+      }
+
+      startGame();
+      showToast('靶場開始！限時 60 秒', '#00ffcc', 1500);
+
+      clearInterval(rangeTimerInterval);
+      rangeTimerInterval = setInterval(async () => {
+        rangeTimeLeft -= 1;
+        timerBoxEl.textContent = `${rangeTimeLeft}s`;
+        if (rangeTimeLeft <= 10) timerBoxEl.style.color = '#ff5252';
+        if (rangeTimeLeft <= 0) {
+          endRangeChallenge();
+        }
+      }, 1000);
+    }
+
+    async function endRangeChallenge() {
+      clearInterval(rangeTimerInterval);
+      isPlaying = false;
+      isRangeMode = false;
+      clearTargets();
+      sfx.finish();
+      if (document.pointerLockElement) document.exitPointerLock();
+
+      timerBoxEl.style.display = 'none';
+      timerBoxEl.style.color = '#ffeb3b';
+      document.getElementById('hud').style.display = 'none';
+      document.getElementById('ui').style.display = 'flex';
+      document.getElementById('statusMsg').innerHTML =
+        `時間到！你總共擊中了 <b style="color:#ffeb3b; font-size:18px;">${score}</b> 個靶子！`;
+
+      await saveTargetRecord(score);
+      await loadLeaderboard();
     }
 
     // ========= 2. 玩家狀態與操控 =========
@@ -201,7 +385,6 @@
       sbEnemyScoreEl.textContent = enemyScore;
     }
 
-    // 玩家碰撞半徑 & 柱子半寬
     const PLAYER_RADIUS = 0.5;
     const PILLAR_HALF_SIZE = 1.25;
 
@@ -242,13 +425,11 @@
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e272e, roughness: 0.6 });
     const visorMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x00d2ff, emissiveIntensity: 0.8 });
 
-    // 軀幹 + 胸甲核心
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.36), armorMat);
     torso.position.y = 1.1;
     const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.08), visorMat);
-    chestCore.position.set(0, 1.18, -0.18); // 面朝 -Z (與視角方向一致)
+    chestCore.position.set(0, 1.18, -0.18);
 
-    // 頭部 + 發光護目鏡（標記為 head，方便判斷爆頭）
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), armorMat);
     head.position.y = 1.68;
     head.userData.isHead = true;
@@ -256,7 +437,6 @@
     visor.position.set(0, 1.7, -0.18);
     visor.userData.isHead = true;
 
-    // 左右肩甲與手臂
     const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.2), darkMat);
     leftArm.position.set(-0.44, 1.12, 0);
     const leftShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 0.26), armorMat);
@@ -269,7 +449,6 @@
     rightShoulder.position.set(0, 0.24, 0);
     rightArm.add(rightShoulder);
 
-    // 手上拿一把小雷射槍
     const enemyGun = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 0.42), darkMat);
     enemyGun.position.set(0, -0.18, -0.25);
     const enemyGunTip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.12), visorMat);
@@ -277,7 +456,6 @@
     enemyGun.add(enemyGunTip);
     rightArm.add(enemyGun);
 
-    // 左右腿
     const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.24), darkMat);
     leftLeg.position.set(-0.18, 0.36, 0);
     const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.24), darkMat);
@@ -291,7 +469,6 @@
     const enemyPrevPos = new THREE.Vector3(0, 0, -10);
     let enemyWalkPhase = 0;
 
-    // 把 camera 加進 scene，子物件（槍）才會跟著渲染出來
     scene.add(camera);
 
     // 建立一把科幻雷射槍 (Group)
@@ -315,12 +492,10 @@
 
     gun.add(gunBody, gunAccent, gunGrip);
 
-    // 設定槍枝在右下角的預設位置
     const GUN_BASE_POS = new THREE.Vector3(0.28, -0.24, -0.45);
     gun.position.copy(GUN_BASE_POS);
     camera.add(gun);
 
-    // 彈藥與換彈狀態
     const MAX_AMMO = 10;
     let ammo = MAX_AMMO;
     let isReloading = false;
@@ -342,6 +517,7 @@
     }
 
     function startGame() {
+      myNickname = getCleanNickname();
       document.getElementById('ui').style.display = 'none';
       document.getElementById('hud').style.display = 'block';
       isPlaying = true;
@@ -398,8 +574,9 @@
       sfx.shoot();
 
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-      const hitTargets = enemyMesh.visible ? [enemyMesh, ...pillars] : pillars;
-      // 加上 true 參數，才會偵測到機器人底下的所有子零件
+      const hitTargets = isRangeMode
+        ? [...targets, ...pillars]
+        : (enemyMesh.visible ? [enemyMesh, ...pillars] : pillars);
       const hits = raycaster.intersectObjects(hitTargets, true);
 
       const start = new THREE.Vector3(0, 0.04, -0.26);
@@ -407,12 +584,22 @@
       let end = raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(50));
 
       let hitEnemy = false;
+      let hitTarget = false;
       let isHeadshot = false;
+
       if (hits.length > 0) {
         end = hits[0].point;
         let obj = hits[0].object;
         while (obj) {
-          if (obj === enemyMesh) {
+          if (isRangeMode && targets.includes(obj)) {
+            hitTarget = true;
+            score += 1;
+            updateScoreboard();
+            sfx.hit();
+            placeTargetRandomly(obj); // 擊中立刻換到新位置
+            break;
+          }
+          if (!isRangeMode && obj === enemyMesh) {
             hitEnemy = true;
             isHeadshot = !!hits[0].object.userData.isHead;
             sfx.hit();
@@ -422,9 +609,10 @@
           obj = obj.parent;
         }
       }
-      spawnLaser(start, end, isHeadshot ? 0xff00ff : (hitEnemy ? 0xffff00 : 0x00ffff));
 
-      if (conn && conn.open) {
+      spawnLaser(start, end, hitTarget ? 0x00ff88 : (isHeadshot ? 0xff00ff : (hitEnemy ? 0xffff00 : 0x00ffff)));
+
+      if (!isRangeMode && conn && conn.open) {
         conn.send({
           type: 'shoot',
           start: start.toArray(),
@@ -451,6 +639,10 @@
     function setupConnection(connection) {
       conn = connection;
       conn.on('open', () => {
+        isRangeMode = false;
+        timerBoxEl.style.display = 'none';
+        document.getElementById('scoreboard').style.display = 'block';
+        document.getElementById('roomInfo').style.display = 'block';
         statusMsg.textContent = '連線成功！準備進場...';
         enemyMesh.visible = true;
         setTimeout(startGame, 600);
@@ -516,8 +708,8 @@
       });
     };
 
-    document.getElementById('soloBtn').onclick = () => {
-      startGame();
+    document.getElementById('rangeBtn').onclick = () => {
+      startRangeChallenge();
     };
 
     // ========= 5. 遊戲主迴圈 =========
@@ -565,6 +757,13 @@
         const targetRotX = isReloading ? -0.6 : gunRecoil * 1.5;
         gun.rotation.x = THREE.MathUtils.lerp(gun.rotation.x, targetRotX, Math.min(1, dt * 12));
 
+        // 靶子永遠面向玩家
+        if (isRangeMode) {
+          for (const t of targets) {
+            t.lookAt(playerPos.x, t.position.y, playerPos.z);
+          }
+        }
+
         // 對手走路擺動動畫
         if (enemyMesh.visible) {
           const moved = enemyMesh.position.distanceTo(enemyPrevPos);
@@ -581,7 +780,7 @@
           enemyPrevPos.copy(enemyMesh.position);
         }
 
-        if (conn && conn.open && now - lastSync > 33) {
+        if (!isRangeMode && conn && conn.open && now - lastSync > 33) {
           conn.send({
             type: 'state',
             x: playerPos.x,
