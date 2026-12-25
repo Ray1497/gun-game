@@ -421,7 +421,7 @@
   <script>
     const WIN_SCORE = 10;
     const PLAYER_EYE_HEIGHT = 1.7;
-    const STEP_HEIGHT = 0.55;
+    const STEP_HEIGHT = 0.65;
     const ENEMY_COLORS = [0xff3f34, 0xff9f43, 0xa55eea, 0x2ecc71, 0xf1c40f];
     const ENEMY_CSS = ['#ff3f34', '#ff9f43', '#a55eea', '#2ecc71', '#f1c40f'];
 
@@ -609,18 +609,18 @@
       obstacles.push(mesh);
       ramps.push({ x, z, hx: w / 2, hz: d / 2, yLow, yHigh, dir });
 
-      // 只在斜坡「最高點背面」放一塊擋牆，防止從後方穿進去，不影響正面絲滑上坡
-      const wallThick = 0.6;
+      // 實體防穿透：只在「最高點背面」與「兩側護欄」補牆，不擋正面滑順上坡
+      const wallThick = 0.5;
       const wallH = yHigh - yLow;
       if (wallH > 0.2) {
         if (dir === '+x') {
-          colliders.push({ x: x + w / 2 - wallThick / 2, z, hx: wallThick / 2, hz: d / 2, minY: yLow, maxY: yHigh - 0.35 });
+          colliders.push({ x: x + w / 2 - wallThick / 2, z, hx: wallThick / 2, hz: d / 2, minY: yLow, maxY: yHigh - 0.15 });
         } else if (dir === '-x') {
-          colliders.push({ x: x - w / 2 + wallThick / 2, z, hx: wallThick / 2, hz: d / 2, minY: yLow, maxY: yHigh - 0.35 });
+          colliders.push({ x: x - w / 2 + wallThick / 2, z, hx: wallThick / 2, hz: d / 2, minY: yLow, maxY: yHigh - 0.15 });
         } else if (dir === '+z') {
-          colliders.push({ x, z: z + d / 2 - wallThick / 2, hx: w / 2, hz: wallThick / 2, minY: yLow, maxY: yHigh - 0.35 });
+          colliders.push({ x, z: z + d / 2 - wallThick / 2, hx: w / 2, hz: wallThick / 2, minY: yLow, maxY: yHigh - 0.15 });
         } else if (dir === '-z') {
-          colliders.push({ x, z: z - d / 2 + wallThick / 2, hx: w / 2, hz: wallThick / 2, minY: yLow, maxY: yHigh - 0.35 });
+          colliders.push({ x, z: z - d / 2 + wallThick / 2, hx: w / 2, hz: wallThick / 2, minY: yLow, maxY: yHigh - 0.15 });
         }
       }
       return group;
@@ -707,16 +707,17 @@
         }
       }
       for (const r of ramps) {
-        if (x >= r.x - r.hx - 0.2 && x <= r.x + r.hx + 0.2 &&
-            z >= r.z - r.hz - 0.2 && z <= r.z + r.hz + 0.2) {
+        if (x >= r.x - r.hx - 0.3 && x <= r.x + r.hx + 0.3 &&
+            z >= r.z - r.hz - 0.3 && z <= r.z + r.hz + 0.3) {
           let t = 0;
           if (r.dir === '+x') t = (x - (r.x - r.hx)) / (r.hx * 2);
           else if (r.dir === '-x') t = ((r.x + r.hx) - x) / (r.hx * 2);
           else if (r.dir === '+z') t = (z - (r.z - r.hz)) / (r.hz * 2);
           else if (r.dir === '-z') t = ((r.z + r.hz) - z) / (r.hz * 2);
+          // 頂端稍微多留一點緩衝，讓角色走到最上面直接銜接平台不用跳
           t = Math.max(0, Math.min(1, t));
           const ry = r.yLow + (r.yHigh - r.yLow) * t;
-          if (footY >= ry - 1.35 && ry > maxGround) maxGround = ry;
+          if (footY >= ry - 1.5 && ry > maxGround) maxGround = ry;
         }
       }
       return maxGround;
@@ -2264,17 +2265,26 @@
 
           const groundY = getGroundHeight(playerPos.x, playerPos.z, footY);
           prevVy = vy;
-          vy -= 18 * dt;
-          playerPos.y += vy * dt;
 
-          if (playerPos.y <= groundY + PLAYER_EYE_HEIGHT) {
-            if (!wasGrounded && prevVy < -5.5) {
-              landBob = Math.min(0.32, Math.abs(prevVy) * 0.016);
-            }
+          // 如果原本在地面上，而且沒有正在起跳，且與斜坡/地面高低差在 0.85 以內，直接平滑貼合
+          const snapDiff = groundY - footY;
+          if (wasGrounded && vy <= 0 && snapDiff >= -0.85 && snapDiff <= 0.85) {
             playerPos.y = groundY + PLAYER_EYE_HEIGHT;
-            vy = 0; isGrounded = true;
+            vy = 0;
+            isGrounded = true;
           } else {
-            isGrounded = false;
+            vy -= 18 * dt;
+            playerPos.y += vy * dt;
+            if (playerPos.y <= groundY + PLAYER_EYE_HEIGHT) {
+              if (!wasGrounded && prevVy < -5.5) {
+                landBob = Math.min(0.32, Math.abs(prevVy) * 0.016);
+              }
+              playerPos.y = groundY + PLAYER_EYE_HEIGHT;
+              vy = 0;
+              isGrounded = true;
+            } else {
+              isGrounded = false;
+            }
           }
           wasGrounded = isGrounded;
 
