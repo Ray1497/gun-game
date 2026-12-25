@@ -247,6 +247,27 @@
     #mobCycle { bottom: 124px; right: 112px; width: 56px; height: 56px; font-size: 13px; background: rgba(255, 159, 67, 0.65); border-color: #ff9f43; }
     #mobScope { bottom: 190px; right: 40px; width: 56px; height: 56px; font-size: 13px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; display: none; }
 
+    /* ===== Game Hub 雲端戰績徽章 ===== */
+    #hubBadgeWidget {
+      position: fixed; top: 12px; left: 12px; z-index: 40;
+      background: rgba(15, 20, 34, 0.88);
+      border: 1px solid rgba(0, 255, 255, 0.42);
+      border-radius: 10px; padding: 8px 12px;
+      font-size: 12px; color: #fff; line-height: 1.5;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(6px);
+    }
+    #hubBadgeWidget b { color: #00ffff; }
+    #hubBadgeWidget .hub-xp { color: #00e676; font-weight: bold; }
+    #hubBadgeWidget .hub-links { margin-top: 4px; display: flex; gap: 6px; }
+    #hubBadgeWidget a {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.08);
+      color: #e2e8f0; text-decoration: none;
+    }
+    #hubBadgeWidget a:hover { background: rgba(255,255,255,0.18); }
+
     @media (max-height: 560px) and (orientation: landscape) {
       #ui { overflow: hidden; padding: 0; justify-content: center; }
       #ui .panel {
@@ -276,6 +297,13 @@
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
 <body>
+
+  <div id="hubBadgeWidget">
+    <div id="hubBadgeText">☁ 訪客模式（從總站登入可同步戰績）</div>
+    <div class="hub-links">
+      <a href="https://ray1497.github.io/" target="_self">← 回雙遊戲總站</a>
+    </div>
+  </div>
 
   <div id="ui">
     <div class="panel">
@@ -351,7 +379,8 @@
   <div id="matchOverModal">
     <div class="panel" style="min-width:280px;">
       <h2 id="matchResultTitle" style="margin-top:0; color:#ffeb3b;">對戰結束</h2>
-      <p id="matchResultScore" style="font-size:16px; margin:12px 0 20px 0;"></p>
+      <p id="matchResultScore" style="font-size:16px; margin:12px 0 8px 0;"></p>
+      <p id="matchSyncNote" style="font-size:12px; color:#00e676; margin:0 0 16px 0;"></p>
       <div style="display:flex; justify-content:center; gap:10px;">
         <button id="rematchBtn" type="button">再戰一場</button>
         <button id="matchExitBtn" type="button" style="background:#ff5252; color:#fff;">回到大廳</button>
@@ -424,6 +453,7 @@
     const STEP_HEIGHT = 0.65;
     const ENEMY_COLORS = [0xff3f34, 0xff9f43, 0xa55eea, 0x2ecc71, 0xf1c40f];
     const ENEMY_CSS = ['#ff3f34', '#ff9f43', '#a55eea', '#2ecc71', '#f1c40f'];
+    const FIREBASE_URL = 'https://gun-game-ff6a6-default-rtdb.firebaseio.com';
 
     function safeGet(key, fallback) {
       try { const v = localStorage.getItem(key); return v !== null ? v : fallback; } catch (e) { return fallback; }
@@ -431,6 +461,69 @@
     function safeSet(key, val) {
       try { localStorage.setItem(key, val); } catch (e) {}
     }
+
+    // ========= Game Hub 雲端帳號與戰績連動 =========
+    const hubParams = new URLSearchParams(window.location.search);
+    const hubCleanUser = (s) => (s || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+    const cloudUser = hubCleanUser(hubParams.get('user') || safeGet('hub_user', ''));
+    if (cloudUser) safeSet('hub_user', cloudUser);
+
+    const hubBadgeWidget = document.getElementById('hubBadgeWidget');
+    const hubBadgeText = document.getElementById('hubBadgeText');
+
+    async function refreshHubBadge() {
+      if (!cloudUser) {
+        hubBadgeText.innerHTML = '☁ 訪客模式（從總站登入可同步戰績）';
+        return;
+      }
+      try {
+        const res = await fetch(`${FIREBASE_URL}/hub_users/${cloudUser}.json`);
+        const data = (await res.json()) || {};
+        const g = data.gun || { kills: 0, wins: 0, matches: 0 };
+        const d = data.drift || {};
+        const totalXp = Number(data.xp || 0)
+          + (d.achievements ? Object.keys(d.achievements).length * 40 : 0)
+          + (Number(g.kills || 0) * 5)
+          + (Number(g.wins || 0) * 30);
+        const lv = Math.floor(totalXp / 100) + 1;
+        hubBadgeText.innerHTML = `☁ <b>${cloudUser}</b> · <span class="hub-xp">Lv.${lv}</span><br>💀 擊殺 ${g.kills || 0} ｜ 🏆 勝場 ${g.wins || 0}`;
+      } catch {
+        hubBadgeText.innerHTML = `☁ <b>${cloudUser}</b>（連線中...）`;
+      }
+    }
+
+    async function syncGunStats(roundKills = 0, isWin = false) {
+      const noteEl = document.getElementById('matchSyncNote');
+      if (!cloudUser) {
+        if (noteEl) noteEl.textContent = '';
+        return false;
+      }
+      try {
+        const gunUrl = `${FIREBASE_URL}/hub_users/${cloudUser}/gun.json`;
+        const cur = (await (await fetch(gunUrl)).json()) || { kills: 0, wins: 0, matches: 0 };
+        const killsAdded = Math.max(0, Number(roundKills) || 0);
+        const next = {
+          kills: Number(cur.kills || 0) + killsAdded,
+          wins: Number(cur.wins || 0) + (isWin ? 1 : 0),
+          matches: Number(cur.matches || 0) + 1,
+          updatedAt: Date.now()
+        };
+        await fetch(gunUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(next)
+        });
+        const earnedXp = killsAdded * 5 + (isWin ? 30 : 0);
+        if (noteEl) noteEl.textContent = `☁ 戰績已同步至總站！+${earnedXp} XP`;
+        refreshHubBadge();
+        return true;
+      } catch {
+        if (noteEl) noteEl.textContent = '⚠ 雲端同步失敗（請稍後再試）';
+        return false;
+      }
+    }
+
+    refreshHubBadge();
 
     let sensitivity = parseFloat(safeGet('fps_sensitivity', '1.0')) || 1.0;
     let masterVolume = parseFloat(safeGet('fps_volume', '1.0'));
@@ -449,6 +542,7 @@
 
     const savedNick = safeGet('fps_nickname', '');
     if (savedNick) nickInput.value = savedNick;
+    else if (cloudUser) nickInput.value = cloudUser;
     nickInput.addEventListener('input', () => safeSet('fps_nickname', nickInput.value.trim()));
 
     sensSlider.value = sensitivity;
@@ -609,7 +703,6 @@
       obstacles.push(mesh);
       ramps.push({ x, z, hx: w / 2, hz: d / 2, yLow, yHigh, dir });
 
-      // 實體防穿透：只在「最高點背面」與「兩側護欄」補牆，不擋正面滑順上坡
       const wallThick = 0.5;
       const wallH = yHigh - yLow;
       if (wallH > 0.2) {
@@ -714,7 +807,6 @@
           else if (r.dir === '-x') t = ((r.x + r.hx) - x) / (r.hx * 2);
           else if (r.dir === '+z') t = (z - (r.z - r.hz)) / (r.hz * 2);
           else if (r.dir === '-z') t = ((r.z + r.hz) - z) / (r.hz * 2);
-          // 頂端稍微多留一點緩衝，讓角色走到最上面直接銜接平台不用跳
           t = Math.max(0, Math.min(1, t));
           const ry = r.yLow + (r.yHigh - r.yLow) * t;
           if (footY >= ry - 1.5 && ry > maxGround) maxGround = ry;
@@ -746,11 +838,9 @@
         addBox(4, 1.2, 0.8, 0, -3.5, 3.6, dayWood);
         addBox(4, 1.2, 0.8, 0, 3.5, 3.6, dayWood);
 
-        // 中央兩座斜坡（寬 4.5、長 10，沿 Z 軸接中央二樓平台）
         addRamp(4.5, 10, 0, 11, 0, 3.6, '-z', dayRamp, dayRail);
         addRamp(4.5, 10, 0, -11, 0, 3.6, '+z', dayRamp, dayRail);
 
-        // 左右兩側斜坡（寬 4.5、長 10，沿 Z 軸接兩側二樓平台 z = ±8）
         addRamp(4.5, 10, -20, 13, 0, 3.6, '-z', dayRamp, dayRail);
         addRamp(4.5, 10, 20, -13, 0, 3.6, '+z', dayRamp, dayRail);
         
@@ -1018,12 +1108,11 @@
       }
     }
 
-    const FIREBASE_URL = 'https://gun-game-ff6a6-default-rtdb.firebaseio.com';
     let myNickname = '匿名特工';
 
     function getCleanNickname() {
       const raw = nickInput.value.trim();
-      return (raw || '匿名特工').replace(/[.#$[\]/]/g, '');
+      return (raw || cloudUser || '匿名特工').replace(/[.#$[\]/]/g, '');
     }
 
     async function loadLeaderboard() {
@@ -1150,14 +1239,19 @@
       gun.visible = true;
       setScope(false); lowHpVignette.classList.remove('active');
       pauseOverlay.style.display = 'none';
+      hubBadgeWidget.style.display = 'block';
       if (document.pointerLockElement) document.exitPointerLock();
 
       const iWon = (winName === myNickname);
       document.getElementById('matchResultTitle').textContent = iWon ? '🏆 恭喜奪冠！' : `💀 ${winName} 獲勝！`;
       document.getElementById('matchResultTitle').style.color = iWon ? '#00ffcc' : '#ff5252';
       document.getElementById('matchResultScore').textContent = `你的得分：${score} 分`;
+      document.getElementById('matchSyncNote').textContent = cloudUser ? '☁ 戰績同步中...' : '';
       matchOverModal.style.display = 'flex';
       sfx.finish();
+
+      // 同步擊殺數、勝場與總場次至總站
+      syncGunStats(score, iWon);
     }
 
     function resetMatchState() {
@@ -1165,6 +1259,7 @@
       spectateBanner.style.display = 'none';
       gun.visible = true;
       matchOverModal.style.display = 'none'; pauseOverlay.style.display = 'none';
+      hubBadgeWidget.style.display = 'none';
       score = 0; hp = 100; killFeedEl.innerHTML = '';
       weaponAmmo.rifle = 20; weaponAmmo.shotgun = 6; weaponAmmo.sniper = 5;
       updateAmmoUI(); updateHpUI();
@@ -1403,6 +1498,7 @@
       myNickname = getCleanNickname();
       hp = 100; matchEnded = false; isSpectating = false; killStreak = 0; killFeedEl.innerHTML = '';
       spectateBanner.style.display = 'none';
+      hubBadgeWidget.style.display = 'none';
       gun.visible = true;
       enterHostBtn.style.display = 'none'; pauseOverlay.style.display = 'none';
       updateHpUI(); updateAmmoUI(); updateScoreboard();
@@ -1460,7 +1556,6 @@
         yaw -= e.movementX * 0.0025 * sensitivity * z;
         pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch - e.movementY * 0.0025 * sensitivity * z));
       } else if (isMouseDragging) {
-        // 備用：若處於沙盒 iframe 無法鎖定滑鼠，按住拖曳也能轉視角
         const dx = e.clientX - lastMouseX;
         const dy = e.clientY - lastMouseY;
         yaw -= dx * 0.004 * sensitivity * z;
@@ -1906,6 +2001,7 @@
           clearInterval(rangeTimerInterval);
           isPlaying = false; gameMode = 'lobby'; isFiring = false; setScope(false);
           clearTargets(); sfx.finish(); pauseOverlay.style.display = 'none';
+          hubBadgeWidget.style.display = 'block';
           if (document.pointerLockElement) document.exitPointerLock();
           pauseActions.style.display = 'none'; closeSettings();
           timerBoxEl.style.display = 'none'; timerBoxEl.style.color = '#ffeb3b';
@@ -2045,6 +2141,7 @@
       if (gameMode === 'mp') sendNet({ type: 'leave' });
       isPlaying = false; gameMode = 'lobby'; isFiring = false; matchEnded = false; isSpectating = false;
       spectateBanner.style.display = 'none';
+      hubBadgeWidget.style.display = 'block';
       gun.visible = true;
       setScope(false); mobMoveX = 0; mobMoveY = 0; speedBoostUntil = 0;
       speedBadgeEl.style.display = 'none'; lowHpVignette.classList.remove('active');
@@ -2068,6 +2165,7 @@
       document.getElementById('myId').textContent = '無';
       statusMsg.textContent = '已退出遊戲';
       loadLeaderboard();
+      refreshHubBadge();
     }
     document.getElementById('exitBtn').addEventListener('click', (e) => { e.stopPropagation(); exitToLobby(); });
 
@@ -2269,7 +2367,6 @@
           const groundY = getGroundHeight(playerPos.x, playerPos.z, footY);
           prevVy = vy;
 
-          // 如果原本在地面上，而且沒有正在起跳，且與斜坡/地面高低差在 0.85 以內，直接平滑貼合
           const snapDiff = groundY - footY;
           if (wasGrounded && vy <= 0 && snapDiff >= -0.85 && snapDiff <= 0.85) {
             playerPos.y = groundY + PLAYER_EYE_HEIGHT;
