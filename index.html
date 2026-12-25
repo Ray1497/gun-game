@@ -23,7 +23,8 @@
     #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
     #crosshair {
       position: absolute; top: 50%; left: 50%; width: 14px; height: 14px;
-      transform: translate(-50%, -50%); border: 2px solid #0ff; border-radius: 50%;
+      transform: translate(-50%, -50%) scale(1); border: 2px solid #0ff; border-radius: 50%;
+      transition: transform 0.06s ease-out;
     }
     #crosshair::after {
       content: ''; position: absolute; top: 50%; left: 50%; width: 2px; height: 2px;
@@ -117,7 +118,7 @@
       position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
       font-size: 26px; font-weight: bold; color: #ffeb3b;
       text-shadow: 0 0 10px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.2s;
-      pointer-events: none;
+      pointer-events: none; text-align: center;
     }
     #hitFlash {
       position: fixed; inset: 0; background: rgba(255, 63, 52, 0.35);
@@ -125,20 +126,20 @@
     }
     #pauseActions {
       position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
-      display: none; gap: 10px; z-index: 20; pointer-events: auto;
+      display: none; gap: 8px; z-index: 20; pointer-events: auto; align-items: center;
     }
     #exitBtn {
       background: rgba(255, 63, 52, 0.88); color: #fff; border: 1px solid #ff7979;
-      padding: 10px 20px; border-radius: 8px; font-size: 15px; font-weight: bold;
+      padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: bold;
       cursor: pointer; margin: 0;
     }
     #exitBtn:hover { background: #ff5252; }
-    #hudSettingsBtn {
+    #hudSettingsBtn, #fullscreenBtn {
       background: rgba(30, 30, 46, 0.9); color: #0ff; border: 1px solid #0ff;
-      padding: 10px 20px; border-radius: 8px; font-size: 15px; font-weight: bold;
+      padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: bold;
       cursor: pointer; margin: 0;
     }
-    #hudSettingsBtn:hover { background: rgba(0, 255, 255, 0.2); }
+    #hudSettingsBtn:hover, #fullscreenBtn:hover { background: rgba(0, 255, 255, 0.2); }
 
     /* 武器切換列 */
     #weaponBar {
@@ -173,10 +174,10 @@
       }
     }
 
-    /* 設定視窗 */
-    #settingsModal {
+    /* 設定視窗 & 對戰結算視窗 */
+    #settingsModal, #matchOverModal {
       display: none; position: fixed; inset: 0; z-index: 30;
-      background: rgba(0, 0, 0, 0.7); align-items: center; justify-content: center;
+      background: rgba(0, 0, 0, 0.75); align-items: center; justify-content: center;
       pointer-events: auto;
     }
     .setting-row { margin: 18px 0; text-align: left; }
@@ -204,7 +205,8 @@
     #mobShoot { bottom: 36px; right: 32px; width: 76px; height: 76px; background: rgba(255, 63, 52, 0.75); font-size: 16px; }
     #mobJump { bottom: 124px; right: 40px; width: 56px; height: 56px; font-size: 13px; }
     #mobReload { bottom: 44px; right: 124px; width: 56px; height: 56px; font-size: 13px; }
-    #mobScope { bottom: 124px; right: 112px; width: 56px; height: 56px; font-size: 13px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; display: none; }
+    #mobCycle { bottom: 124px; right: 112px; width: 56px; height: 56px; font-size: 13px; background: rgba(255, 159, 67, 0.65); border-color: #ff9f43; }
+    #mobScope { bottom: 190px; right: 40px; width: 56px; height: 56px; font-size: 13px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; display: none; }
   </style>
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -215,7 +217,7 @@
   <div id="ui">
     <div class="panel">
       <h2 style="margin-top:0; color:#0ff;">霓虹方塊 FPS (P2P)</h2>
-      <p style="font-size:13px; color:#ccc;">電腦：WASD 移動 / Space 跳躍 / R 換彈 / 1-3 切槍<br />左鍵射擊（步槍按住連發） / 狙擊右鍵開鏡 / Esc 暫停</p>
+      <p style="font-size:13px; color:#ccc;">電腦：WASD 移動 / Space 跳躍 / R 換彈 / 1-3 切槍<br />左鍵射擊（步槍按住連發） / 狙擊右鍵開鏡 / 先得 10 分勝</p>
       <div style="margin-bottom:10px;">
         <input id="nicknameInput" placeholder="輸入你的暱稱 (例: 小明)" maxlength="12" style="width:220px; text-align:center;" />
       </div>
@@ -262,6 +264,18 @@
     </div>
   </div>
 
+  <!-- 雙人對戰結算視窗 -->
+  <div id="matchOverModal">
+    <div class="panel" style="min-width:280px;">
+      <h2 id="matchResultTitle" style="margin-top:0; color:#ffeb3b;">對戰結束</h2>
+      <p id="matchResultScore" style="font-size:18px; margin:12px 0 20px 0;"></p>
+      <div style="display:flex; justify-content:center; gap:10px;">
+        <button id="rematchBtn" type="button">再戰一場</button>
+        <button id="matchExitBtn" type="button" style="background:#ff5252; color:#fff;">回到大廳</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 遊戲中 HUD -->
   <div id="hud">
     <div id="lowHpVignette"></div>
@@ -280,7 +294,7 @@
     </div>
     <div id="roomInfo">房號: <span id="myId">無</span></div>
     <div id="scoreboard">
-      <div class="sb-title">記分板</div>
+      <div class="sb-title">記分板 (先得 10 勝)</div>
       <div class="sb-row"><span>我</span><b id="sbMyScore" style="color:#0ff;">0</b></div>
       <div class="sb-row"><span>對手</span><b id="sbEnemyScore" style="color:#ff5252;">0</b></div>
     </div>
@@ -298,16 +312,20 @@
       <div id="mobShoot" class="mob-btn">開火</div>
       <div id="mobJump" class="mob-btn">跳躍</div>
       <div id="mobReload" class="mob-btn">換彈</div>
+      <div id="mobCycle" class="mob-btn">換槍</div>
       <div id="mobScope" class="mob-btn">開鏡</div>
     </div>
 
     <div id="pauseActions">
+      <button id="fullscreenBtn" type="button">⛶ 全螢幕</button>
       <button id="hudSettingsBtn" type="button">⚙ 設定</button>
-      <button id="exitBtn" type="button">退出回大廳</button>
+      <button id="exitBtn" type="button">退出</button>
     </div>
   </div>
 
   <script>
+    const WIN_SCORE = 10;
+
     // ========= 安全讀取/寫入 localStorage =========
     function safeGet(key, fallback) {
       try { const v = localStorage.getItem(key); return v !== null ? v : fallback; } catch (e) { return fallback; }
@@ -322,6 +340,7 @@
     if (isNaN(masterVolume)) masterVolume = 1.0;
 
     const settingsModal = document.getElementById('settingsModal');
+    const matchOverModal = document.getElementById('matchOverModal');
     const sensSlider = document.getElementById('sensSlider');
     const sensValue = document.getElementById('sensValue');
     const volSlider = document.getElementById('volSlider');
@@ -351,6 +370,19 @@
     document.getElementById('openSettingsBtn').addEventListener('click', openSettings);
     document.getElementById('hudSettingsBtn').addEventListener('click', openSettings);
     document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
+
+    // 全螢幕切換
+    document.getElementById('fullscreenBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!document.fullscreenElement) {
+        const el = document.documentElement;
+        if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      }
+    });
 
     // ========= 1. 基礎 Three.js 場景設定 =========
     const scene = new THREE.Scene();
@@ -555,6 +587,7 @@
     const toastEl = document.getElementById('toast');
     const hitFlashEl = document.getElementById('hitFlash');
     const hitmarkerEl = document.getElementById('hitmarker');
+    const crosshairEl = document.getElementById('crosshair');
     const timerBoxEl = document.getElementById('timerBox');
     let toastTimer = null;
     let hmTimer = null;
@@ -643,6 +676,9 @@
     const keys = {};
     let isPlaying = false;
     let isFiring = false;
+    let matchEnded = false;
+    let crosshairSpread = 1.0;
+    let walkBobPhase = 0;
 
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth <= 1024);
     const mobileControls = document.getElementById('mobileControls');
@@ -684,6 +720,53 @@
       sbMyScoreEl.textContent = score;
       sbEnemyScoreEl.textContent = enemyScore;
     }
+
+    function checkMatchWinner() {
+      if (isRangeMode || matchEnded) return;
+      if (score >= WIN_SCORE || enemyScore >= WIN_SCORE) {
+        matchEnded = true;
+        isPlaying = false;
+        isFiring = false;
+        setScope(false);
+        lowHpVignette.classList.remove('active');
+        if (document.pointerLockElement) document.exitPointerLock();
+        const won = score >= WIN_SCORE;
+        document.getElementById('matchResultTitle').textContent = won ? '🏆 恭喜獲勝！' : '💀 對戰落敗';
+        document.getElementById('matchResultTitle').style.color = won ? '#00ffcc' : '#ff5252';
+        document.getElementById('matchResultScore').textContent = `我方 ${score}  vs  ${enemyScore} 對手`;
+        matchOverModal.style.display = 'flex';
+        sfx.finish();
+      }
+    }
+
+    function resetMatchState() {
+      matchEnded = false;
+      matchOverModal.style.display = 'none';
+      score = 0;
+      enemyScore = 0;
+      hp = 100;
+      weaponAmmo.rifle = 20;
+      weaponAmmo.shotgun = 6;
+      weaponAmmo.sniper = 5;
+      updateAmmoUI();
+      updateHpUI();
+      updateScoreboard();
+      playerPos.set(0, 1.7, 13);
+      isPlaying = true;
+      if (!isMobile) {
+        try { renderer.domElement.requestPointerLock(); } catch (e) {}
+      }
+      showToast('新對局開始！', '#00ffff', 1200);
+    }
+
+    document.getElementById('rematchBtn').addEventListener('click', () => {
+      if (conn && conn.open) conn.send({ type: 'rematch' });
+      resetMatchState();
+    });
+    document.getElementById('matchExitBtn').addEventListener('click', () => {
+      matchOverModal.style.display = 'none';
+      exitToLobby();
+    });
 
     const PLAYER_RADIUS = 0.55;
 
@@ -751,7 +834,7 @@
       return g;
     }
 
-    // ========= 對手模型 =========
+    // ========= 對手模型（含平滑插值目標座標）=========
     const enemyMesh = new THREE.Group();
     const armorMat = new THREE.MeshStandardMaterial({ color: 0xff3f34, roughness: 0.4, metalness: 0.35 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e272e, roughness: 0.6 });
@@ -791,6 +874,8 @@
     enemyMesh.position.set(0, 0, -13);
     scene.add(enemyMesh);
 
+    const enemyTargetPos = new THREE.Vector3(0, 0, -13);
+    let enemyTargetYaw = 0;
     const enemyPrevPos = new THREE.Vector3(0, 0, -13);
     let enemyWalkPhase = 0;
 
@@ -810,10 +895,11 @@
     gun.add(muzzleFlash);
 
     // ========= 武器系統（步槍 20 發連發 / 霰彈槍 / 狙擊槍）=========
+    const WEAPON_ORDER = ['rifle', 'shotgun', 'sniper'];
     const WEAPONS = {
-      rifle:   { name: '步槍',   maxAmmo: 20, damage: 25, headDamage: 50,  pellets: 1, spread: 0,     cooldown: 115, reloadMs: 1200, auto: true,  color: 0x00ffff },
-      shotgun: { name: '霰彈槍', maxAmmo: 6,  damage: 18, headDamage: 30,  pellets: 5, spread: 0.055, cooldown: 520, reloadMs: 1500, auto: false, color: 0xff9f43 },
-      sniper:  { name: '狙擊槍', maxAmmo: 5,  damage: 75, headDamage: 100, pellets: 1, spread: 0,     cooldown: 800, reloadMs: 1600, auto: false, color: 0xff2e63 }
+      rifle:   { name: '步槍',   maxAmmo: 20, damage: 25, headDamage: 50,  pellets: 1, spread: 0,     cooldown: 115, reloadMs: 1200, auto: true,  recoilPitch: 0.012, color: 0x00ffff },
+      shotgun: { name: '霰彈槍', maxAmmo: 6,  damage: 18, headDamage: 30,  pellets: 5, spread: 0.055, cooldown: 520, reloadMs: 1500, auto: false, recoilPitch: 0.04,  color: 0xff9f43 },
+      sniper:  { name: '狙擊槍', maxAmmo: 5,  damage: 75, headDamage: 100, pellets: 1, spread: 0,     cooldown: 800, reloadMs: 1600, auto: false, recoilPitch: 0.055, color: 0xff2e63 }
     };
 
     let currentWeapon = 'rifle';
@@ -859,7 +945,7 @@
       camera.fov = isScoped ? 28 : 75;
       camera.updateProjectionMatrix();
       scopeOverlay.style.display = isScoped ? 'block' : 'none';
-      document.getElementById('crosshair').style.display = isScoped ? 'none' : 'block';
+      crosshairEl.style.display = isScoped ? 'none' : 'block';
       gun.visible = !isScoped;
     }
 
@@ -909,6 +995,7 @@
     function startGame() {
       myNickname = getCleanNickname();
       hp = 100;
+      matchEnded = false;
       updateHpUI();
       updateAmmoUI();
       document.getElementById('ui').style.display = 'none';
@@ -929,7 +1016,7 @@
     window.addEventListener('contextmenu', (e) => e.preventDefault());
 
     renderer.domElement.addEventListener('mousedown', (e) => {
-      if (isMobile || settingsModal.style.display === 'flex') return;
+      if (isMobile || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex') return;
       if (e.button === 2 && isPlaying && currentWeapon === 'sniper') {
         setScope(!isScoped);
       } else if (e.button === 0 && isPlaying) {
@@ -1080,7 +1167,7 @@
       await loadLeaderboard();
     }
 
-    // ========= 3. 射擊（含多彈丸、連發與粒子火花）=========
+    // ========= 3. 射擊（含後座力上抬、準心擴張與粒子火花）=========
     const raycaster = new THREE.Raycaster();
 
     function spawnLaser(start, end, color = 0x00ffff) {
@@ -1100,7 +1187,12 @@
       lastShotAt = now;
       weaponAmmo[currentWeapon] -= 1;
       updateAmmoUI();
+
+      // 後座力視角上抬與準心擴張
       gunRecoil = currentWeapon === 'sniper' ? 0.14 : (currentWeapon === 'shotgun' ? 0.12 : 0.065);
+      pitch = Math.min(Math.PI / 2.2, pitch + w.recoilPitch * (isScoped ? 0.45 : 1.0));
+      crosshairSpread = Math.min(2.2, crosshairSpread + (currentWeapon === 'rifle' ? 0.35 : 0.65));
+
       muzzleFlash.visible = !isScoped;
       muzzleFlash.rotation.z = Math.random() * Math.PI;
       setTimeout(() => { muzzleFlash.visible = false; }, 45);
@@ -1183,16 +1275,17 @@
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement !== renderer.domElement) isFiring = false;
       if (isMobile) return;
-      pauseActions.style.display = (isPlaying && document.pointerLockElement !== renderer.domElement) ? 'flex' : 'none';
+      pauseActions.style.display = (isPlaying && !matchEnded && document.pointerLockElement !== renderer.domElement) ? 'flex' : 'none';
     });
 
     function exitToLobby() {
-      isPlaying = false; isRangeMode = false; isFiring = false;
+      isPlaying = false; isRangeMode = false; isFiring = false; matchEnded = false;
       setScope(false);
       mobMoveX = 0; mobMoveY = 0;
       speedBoostUntil = 0;
       speedBadgeEl.style.display = 'none';
       lowHpVignette.classList.remove('active');
+      matchOverModal.style.display = 'none';
       clearInterval(rangeTimerInterval); clearTargets();
       if (conn) { conn.close(); conn = null; }
       if (peer) { peer.destroy(); peer = null; }
@@ -1212,20 +1305,23 @@
       loadLeaderboard();
     }
 
-    exitBtn.addEventListener('click', exitToLobby);
+    exitBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      exitToLobby();
+    });
 
-    // ========= 手機觸控控制 =========
+    // ========= 手機觸控控制（防止誤觸轉動視角）=========
     const joyArea = document.getElementById('joystickArea');
     const joyKnob = document.getElementById('joystickKnob');
     let joyTouchId = null;
 
     joyArea.addEventListener('touchstart', (e) => {
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       if (joyTouchId === null) joyTouchId = e.changedTouches[0].identifier;
     }, { passive: false });
 
     joyArea.addEventListener('touchmove', (e) => {
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       for (const t of e.changedTouches) {
         if (t.identifier === joyTouchId) {
           const rect = joyArea.getBoundingClientRect();
@@ -1256,7 +1352,7 @@
 
     let lookTouchId = null, lastLookX = 0, lastLookY = 0;
     renderer.domElement.addEventListener('touchstart', (e) => {
-      if (!isPlaying || settingsModal.style.display === 'flex') return;
+      if (!isPlaying || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex') return;
       for (const t of e.changedTouches) {
         if (t.clientX > window.innerWidth * 0.35 && lookTouchId === null) {
           lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY;
@@ -1265,7 +1361,7 @@
     }, { passive: false });
 
     renderer.domElement.addEventListener('touchmove', (e) => {
-      if (!isPlaying || settingsModal.style.display === 'flex') return;
+      if (!isPlaying || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex') return;
       e.preventDefault();
       for (const t of e.changedTouches) {
         if (t.identifier === lookTouchId) {
@@ -1287,20 +1383,35 @@
 
     const mobShootBtn = document.getElementById('mobShoot');
     mobShootBtn.addEventListener('touchstart', (e) => {
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       if (isPlaying) { isFiring = true; shoot(); }
     }, { passive: false });
-    mobShootBtn.addEventListener('touchend', () => { isFiring = false; });
+    mobShootBtn.addEventListener('touchend', (e) => { e.stopPropagation(); isFiring = false; });
     mobShootBtn.addEventListener('touchcancel', () => { isFiring = false; });
 
-    document.getElementById('mobJump').addEventListener('touchstart', (e) => { e.preventDefault(); if (isPlaying && isGrounded) { vy = 7; isGrounded = false; } }, { passive: false });
-    document.getElementById('mobReload').addEventListener('touchstart', (e) => { e.preventDefault(); if (isPlaying) reload(); }, { passive: false });
+    document.getElementById('mobJump').addEventListener('touchstart', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (isPlaying && isGrounded) { vy = 7; isGrounded = false; }
+    }, { passive: false });
+
+    document.getElementById('mobReload').addEventListener('touchstart', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (isPlaying) reload();
+    }, { passive: false });
+
+    document.getElementById('mobCycle').addEventListener('touchstart', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (!isPlaying) return;
+      const idx = WEAPON_ORDER.indexOf(currentWeapon);
+      switchWeapon(WEAPON_ORDER[(idx + 1) % WEAPON_ORDER.length]);
+    }, { passive: false });
+
     document.getElementById('mobScope').addEventListener('touchstart', (e) => {
-      e.preventDefault();
+      e.preventDefault(); e.stopPropagation();
       if (isPlaying && currentWeapon === 'sniper') setScope(!isScoped);
     }, { passive: false });
 
-    // ========= 4. PeerJS 多人連線 =========
+    // ========= 4. PeerJS 多人連線（含斷線偵測與平滑位置同步）=========
     let peer = null, conn = null;
     const ROOM_PREFIX = 'neonfps-';
 
@@ -1315,20 +1426,29 @@
         enemyMesh.visible = true;
         setTimeout(startGame, 600);
       });
+      conn.on('close', () => {
+        enemyMesh.visible = false;
+        if (isPlaying && !isRangeMode) {
+          showToast('對手已斷線！', '#ff5252', 2200);
+          setTimeout(exitToLobby, 1800);
+        }
+      });
       conn.on('data', (data) => {
         if (data.type === 'state') {
           enemyMesh.visible = true;
-          enemyMesh.position.set(data.x, data.y - 1.7, data.z);
-          enemyMesh.rotation.y = data.yaw;
+          enemyTargetPos.set(data.x, data.y - 1.7, data.z);
+          enemyTargetYaw = data.yaw;
         } else if (data.type === 'shoot') {
           spawnLaser(new THREE.Vector3().fromArray(data.start), new THREE.Vector3().fromArray(data.end), 0xff3f34);
           spawnSparks(new THREE.Vector3().fromArray(data.end), 0xff3f34, 8);
-          if (data.hit) {
+          if (data.hit && !matchEnded) {
             sfx.hurt(); flashHit();
             hp -= (data.damage || (data.headshot ? 50 : 25));
             if (hp <= 0) {
               enemyScore += 1; updateScoreboard();
-              conn.send({ type: 'kill' }); respawn();
+              conn.send({ type: 'kill' });
+              if (enemyScore >= WIN_SCORE) checkMatchWinner();
+              else respawn();
             } else {
               updateHpUI();
             }
@@ -1336,6 +1456,7 @@
         } else if (data.type === 'kill') {
           score += 1; updateScoreboard(); sfx.hit();
           showToast('淘汰對手！ +1 分', '#00ffcc', 1500);
+          checkMatchWinner();
         } else if (data.type === 'pickup') {
           const p = pickups.find(item => item.id === data.id);
           if (p) {
@@ -1343,6 +1464,8 @@
             p.mesh.visible = false;
             p.respawnAt = performance.now() + 12000;
           }
+        } else if (data.type === 'rematch') {
+          resetMatchState();
         }
       });
     }
@@ -1515,6 +1638,10 @@
           shoot();
         }
 
+        // 準心擴張回復
+        crosshairSpread = THREE.MathUtils.lerp(crosshairSpread, 1.0, Math.min(1, dt * 10));
+        crosshairEl.style.transform = `translate(-50%, -50%) scale(${crosshairSpread.toFixed(2)})`;
+
         const isBoosted = now < speedBoostUntil;
         speedBadgeEl.style.display = isBoosted ? 'block' : 'none';
         const moveSpeed = isBoosted ? 13.6 : 8.5;
@@ -1528,7 +1655,9 @@
         if (keys['KeyA']) move.sub(right);
         if (Math.abs(mobMoveY) > 0.1) move.addScaledVector(forward, mobMoveY);
         if (Math.abs(mobMoveX) > 0.1) move.addScaledVector(right, mobMoveX);
-        if (move.lengthSq() > 0) {
+
+        const isMoving = move.lengthSq() > 0.001;
+        if (isMoving) {
           move.normalize().multiplyScalar(moveSpeed * dt);
           playerPos.add(move);
         }
@@ -1546,8 +1675,18 @@
         camera.rotation.y = yaw;
         camera.rotation.x = pitch;
 
+        // 走路槍枝晃動 (Head Bobbing) 與後座力回復
+        let bobX = 0, bobY = 0;
+        if (isMoving && isGrounded) {
+          walkBobPhase += dt * (isBoosted ? 13 : 9);
+          bobX = Math.cos(walkBobPhase * 0.5) * 0.015;
+          bobY = Math.sin(walkBobPhase) * 0.015;
+        }
         gunRecoil = THREE.MathUtils.lerp(gunRecoil, 0, Math.min(1, dt * 15));
+        gun.position.x = THREE.MathUtils.lerp(gun.position.x, GUN_BASE_POS.x + bobX, Math.min(1, dt * 12));
+        gun.position.y = THREE.MathUtils.lerp(gun.position.y, GUN_BASE_POS.y + bobY, Math.min(1, dt * 12));
         gun.position.z = GUN_BASE_POS.z + gunRecoil;
+
         const targetRotX = isReloading ? -0.6 : gunRecoil * 1.4;
         const targetRotZ = isReloading ? 0.35 : 0;
         gun.rotation.x = THREE.MathUtils.lerp(gun.rotation.x, targetRotX, Math.min(1, dt * 12));
@@ -1566,9 +1705,13 @@
           }
         }
 
+        // 對手位置平滑插值 (lerp) 與走路動畫
         if (enemyMesh.visible) {
+          enemyMesh.position.lerp(enemyTargetPos, Math.min(1, dt * 14));
+          enemyMesh.rotation.y = enemyTargetYaw;
+
           const moved = enemyMesh.position.distanceTo(enemyPrevPos);
-          if (moved > 0.01) {
+          if (moved > 0.008) {
             enemyWalkPhase += dt * 12;
             leftLeg.rotation.x = Math.sin(enemyWalkPhase) * 0.5;
             rightLeg.rotation.x = -Math.sin(enemyWalkPhase) * 0.5;
