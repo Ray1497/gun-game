@@ -609,27 +609,20 @@
       obstacles.push(mesh);
       ramps.push({ x, z, hx: w / 2, hz: d / 2, yLow, yHigh, dir });
 
-      // 幫斜坡背面與底下補上實體碰撞盒，防止從後方穿過去
-      const slices = 4;
-      for (let i = 0; i < slices; i++) {
-        const t = (i + 1) / slices;
-        const h = yLow + (yHigh - yLow) * t - 0.15;
-        if (h <= 0.1) continue;
+      // 只在斜坡「最高點背面」放一塊擋牆，防止從後方穿進去，不影響正面絲滑上坡
+      const wallThick = 0.6;
+      const wallH = yHigh - yLow;
+      if (wallH > 0.2) {
         if (dir === '+x') {
-          const sw = w / slices;
-          colliders.push({ x: x - w / 2 + sw * (i + 0.5), z, hx: sw / 2, hz: d / 2, minY: 0, maxY: h });
+          colliders.push({ x: x + w / 2 - wallThick / 2, z, hx: wallThick / 2, hz: d / 2, minY: yLow, maxY: yHigh - 0.35 });
         } else if (dir === '-x') {
-          const sw = w / slices;
-          colliders.push({ x: x + w / 2 - sw * (i + 0.5), z, hx: sw / 2, hz: d / 2, minY: 0, maxY: h });
+          colliders.push({ x: x - w / 2 + wallThick / 2, z, hx: wallThick / 2, hz: d / 2, minY: yLow, maxY: yHigh - 0.35 });
         } else if (dir === '+z') {
-          const sd = d / slices;
-          colliders.push({ x, z: z - d / 2 + sd * (i + 0.5), hx: w / 2, hz: sd / 2, minY: 0, maxY: h });
+          colliders.push({ x, z: z + d / 2 - wallThick / 2, hx: w / 2, hz: wallThick / 2, minY: yLow, maxY: yHigh - 0.35 });
         } else if (dir === '-z') {
-          const sd = d / slices;
-          colliders.push({ x, z: z + d / 2 - sd * (i + 0.5), hx: w / 2, hz: sd / 2, minY: 0, maxY: h });
+          colliders.push({ x, z: z - d / 2 + wallThick / 2, hx: w / 2, hz: wallThick / 2, minY: yLow, maxY: yHigh - 0.35 });
         }
       }
-
       return group;
     }
 
@@ -723,7 +716,7 @@
           else if (r.dir === '-z') t = ((r.z + r.hz) - z) / (r.hz * 2);
           t = Math.max(0, Math.min(1, t));
           const ry = r.yLow + (r.yHigh - r.yLow) * t;
-          if (footY >= ry - 1.0 && ry > maxGround) maxGround = ry;
+          if (footY >= ry - 1.35 && ry > maxGround) maxGround = ry;
         }
       }
       return maxGround;
