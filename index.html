@@ -97,7 +97,8 @@
     }
     #roomInfo {
       position: absolute; top: 16px; right: 20px; font-size: 14px;
-      background: rgba(0,0,0,0.5); padding: 8px 12px; border-radius: 8px;
+      background: rgba(0, 0, 0, 0.72); padding: 6px 12px; border-radius: 8px;
+      border: 1px solid rgba(0, 255, 255, 0.4); z-index: 16;
     }
     #scoreboard {
       position: absolute; top: 60px; right: 20px; font-size: 13px;
@@ -130,11 +131,14 @@
       to { opacity: 1; transform: translateX(0); }
     }
     @media (max-width: 1024px) {
-      #killFeed { top: 165px; right: 16px; }
+      #roomInfo { top: 62px; right: 16px; font-size: 12px; padding: 4px 10px; }
+      #scoreboard { top: 96px; right: 16px; min-width: 110px; font-size: 11px; padding: 6px 10px; }
+      #killFeed { top: 195px; right: 16px; }
       .kf-item { font-size: 11px; padding: 4px 8px; }
     }
 
     #statusMsg { margin-top: 10px; font-size: 14px; color: #aaa; }
+    #enterHostBtn { display: none; background: #00e676; color: #000; width: 220px; margin-top: 8px; }
     #leaderboardPanel {
       margin-top: 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(0, 255, 255, 0.3);
       border-radius: 8px; padding: 10px 14px; max-height: 140px; overflow-y: auto; text-align: left; font-size: 13px;
@@ -265,6 +269,7 @@
         <button id="rangeBtn" type="button" style="background:#ff9f43; width:240px;">🎯 靶場挑戰 (限時 60 秒)</button>
       </div>
       <div id="statusMsg">尚未連線</div>
+      <button id="enterHostBtn" type="button">立即進入遊戲</button>
       <div id="leaderboardPanel">
         <div class="lb-title">🏆 靶場最高分排行榜 Top 10</div>
         <div id="leaderboardList">載入中...</div>
@@ -379,6 +384,7 @@
     const sensValue = document.getElementById('sensValue');
     const volSlider = document.getElementById('volSlider');
     const volValue = document.getElementById('volValue');
+    const enterHostBtn = document.getElementById('enterHostBtn');
 
     sensSlider.value = sensitivity;
     sensValue.textContent = sensitivity.toFixed(1);
@@ -704,7 +710,7 @@
     const keys = {};
     let isPlaying = false, isFiring = false, matchEnded = false;
     let crosshairSpread = 1.0, walkBobPhase = 0;
-    let gameMode = 'lobby'; // 'lobby' | 'range' | 'bot1v1' | 'botffa' | 'mp'
+    let gameMode = 'lobby';
 
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth <= 1024);
     const mobileControls = document.getElementById('mobileControls');
@@ -1012,6 +1018,7 @@
     function startGame() {
       myNickname = getCleanNickname();
       hp = 100; matchEnded = false; killFeedEl.innerHTML = '';
+      enterHostBtn.style.display = 'none';
       updateHpUI(); updateAmmoUI(); updateScoreboard();
       document.getElementById('ui').style.display = 'none';
       document.getElementById('hud').style.display = 'block';
@@ -1025,6 +1032,10 @@
         try { renderer.domElement.requestPointerLock(); } catch (e) {}
       }
     }
+
+    enterHostBtn.addEventListener('click', () => {
+      if (gameMode === 'mp' && !isPlaying) startGame();
+    });
 
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     renderer.domElement.addEventListener('mousedown', (e) => {
@@ -1114,7 +1125,6 @@
       for (const bot of bots) {
         const pos = bot.mesh.position;
 
-        // 1. 尋找最近的敵人（玩家 或 其他 AI）
         let target = { kind: 'player', pos: playerPos, dist: Math.hypot(playerPos.x - pos.x, playerPos.z - pos.z) };
         if (gameMode === 'botffa') {
           for (const other of bots) {
@@ -1127,12 +1137,10 @@
         const dist = target.dist;
         const toTarget = new THREE.Vector3(target.pos.x - pos.x, 0, target.pos.z - pos.z);
 
-        // 2. 依距離切槍
         if (dist < 10) bot.weapon = 'shotgun';
         else if (dist > 24) bot.weapon = 'sniper';
         else bot.weapon = 'rifle';
 
-        // 3. 低血量找醫療包
         let targetHeal = null;
         if (bot.hp <= 45) {
           let bestDist = Infinity;
@@ -1178,7 +1186,6 @@
         }
         animateCharacterLimbs(bot.mesh, bot.prevPos, dt);
 
-        // 4. 射擊判定
         bot.shootCd -= dt;
         if (bot.shootCd <= 0 && dist < 38) {
           const origin = new THREE.Vector3(pos.x, 1.35, pos.z);
@@ -1236,9 +1243,9 @@
     // ========= 多人連線混戰（房主星狀轉發）=========
     let peer = null;
     let isHost = false;
-    let hostConn = null;          // 房客用
-    const clientConns = new Map(); // 房主用：peerId -> DataConnection
-    const remotePlayers = new Map(); // peerId -> { id, name, mesh, targetPos, targetYaw, prevPos, score, cssColor }
+    let hostConn = null;
+    const clientConns = new Map();
+    const remotePlayers = new Map();
     const ROOM_PREFIX = 'neonfps-';
     let myPeerId = '';
 
@@ -1286,11 +1293,10 @@
       }
     }
 
-    function handleNetData(data, senderConn = null) {
+    function handleNetData(data) {
       const from = data.from;
       if (!from || from === myPeerId) return;
 
-      // 若自己是房主，轉發給其他所有房客
       if (isHost) {
         for (const [cid, c] of clientConns.entries()) {
           if (cid !== from && c.open) c.send(data);
@@ -1353,19 +1359,20 @@
         myPeerId = id;
         gameMode = 'mp';
         document.getElementById('myId').textContent = `${shortCode} (混戰)`;
-        statusMsg.innerHTML = `混戰房號：<b style="font-size:20px; color:#0ff;">${shortCode}</b><br>最多可讓多位朋友輸入同一個房號加入！`;
+        statusMsg.innerHTML = `混戰房號：<b style="font-size:22px; color:#0ff;">${shortCode}</b><br>把房號告訴朋友後，點下方按鈕進入遊戲！`;
+        enterHostBtn.style.display = 'inline-block';
         timerBoxEl.style.display = 'none';
         document.getElementById('scoreboard').style.display = 'block';
         document.getElementById('roomInfo').style.display = 'block';
-        setTimeout(() => { if (!isPlaying && gameMode === 'mp') startGame(); }, 700);
       });
       peer.on('error', () => { statusMsg.textContent = '房號重複或連線錯誤，請再試一次！'; });
       peer.on('connection', (conn) => {
         conn.on('open', () => {
           clientConns.set(conn.peer, conn);
-          showToast('有新玩家加入混戰！', '#00ffcc', 1200);
+          if (isPlaying) showToast('有新玩家加入混戰！', '#00ffcc', 1200);
+          else statusMsg.innerHTML = `混戰房號：<b style="font-size:22px; color:#0ff;">${shortCode}</b><br>目前已有 <b style="color:#00e676;">${clientConns.size}</b> 位朋友連線！`;
         });
-        conn.on('data', (data) => handleNetData(data, conn));
+        conn.on('data', (data) => handleNetData(data));
         conn.on('close', () => {
           clientConns.delete(conn.peer);
           removeRemotePlayer(conn.peer);
@@ -1607,6 +1614,7 @@
       setScope(false); mobMoveX = 0; mobMoveY = 0; speedBoostUntil = 0;
       speedBadgeEl.style.display = 'none'; lowHpVignette.classList.remove('active');
       matchOverModal.style.display = 'none'; killFeedEl.innerHTML = '';
+      enterHostBtn.style.display = 'none';
       clearInterval(rangeTimerInterval); clearTargets(); clearBots(); clearRemotePlayers();
       if (hostConn) { hostConn.close(); hostConn = null; }
       for (const c of clientConns.values()) c.close();
