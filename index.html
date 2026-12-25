@@ -247,17 +247,79 @@
     #mobCycle { bottom: 124px; right: 112px; width: 56px; height: 56px; font-size: 13px; background: rgba(255, 159, 67, 0.65); border-color: #ff9f43; }
     #mobScope { bottom: 190px; right: 40px; width: 56px; height: 56px; font-size: 13px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; display: none; }
 
+    /* 手機橫屏（矮螢幕）專屬左右雙欄排版：不用上下滑動 */
     @media (max-height: 560px) and (orientation: landscape) {
-      #ui { overflow-y: auto; padding: 8px 0; justify-content: flex-start; }
-      #ui .panel {
-        width: 92vw; max-width: 680px; padding: 10px 14px;
-        margin: auto 0; max-height: 94vh; overflow-y: auto; box-sizing: border-box;
+      #ui {
+        overflow: hidden;
+        padding: 0;
+        justify-content: center;
       }
-      #ui .panel h2 { font-size: 16px; margin-bottom: 4px; }
-      #ui .panel p { font-size: 10px; margin: 2px 0 6px 0; line-height: 1.3; }
-      #ui input, #ui button, #ui select { padding: 6px 10px; margin: 2px 3px; font-size: 12px; }
-      #leaderboardPanel { margin-top: 6px; padding: 6px 10px; max-height: 75px; font-size: 11px; }
-      #statusMsg { margin-top: 4px; font-size: 12px; }
+      #ui .panel {
+        display: flex;
+        flex-direction: row;
+        align-items: stretch;
+        gap: 14px;
+        width: 94vw;
+        max-width: 760px;
+        max-height: 92dvh;
+        padding: 12px 16px;
+        box-sizing: border-box;
+        text-align: center;
+      }
+      .lobby-left {
+        flex: 1.35;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+      }
+      .lobby-right {
+        flex: 0.9;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        border-left: 1px solid rgba(0, 255, 255, 0.22);
+        padding-left: 14px;
+        min-width: 0;
+      }
+      #ui .panel h2 {
+        font-size: 16px;
+        margin: 0 0 4px 0;
+      }
+      #ui .lobby-hint {
+        display: none;
+      }
+      #ui input, #ui button, #ui select {
+        padding: 6px 10px;
+        margin: 2px 2px;
+        font-size: 12px;
+      }
+      #nicknameInput, #mapSelect, #rangeBtn {
+        width: 92% !important;
+        max-width: 260px;
+        box-sizing: border-box;
+      }
+      #joinId {
+        width: 115px !important;
+      }
+      #statusMsg {
+        margin-top: 2px;
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      #enterHostBtn {
+        width: 100% !important;
+        margin: 6px 0 0 0;
+      }
+      #leaderboardPanel {
+        flex: 1;
+        margin-top: 8px;
+        padding: 6px 10px;
+        max-height: none;
+        min-height: 120px;
+        overflow-y: auto;
+        font-size: 11px;
+      }
     }
   </style>
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
@@ -268,43 +330,48 @@
   <!-- 大廳 / 連線介面 -->
   <div id="ui">
     <div class="panel">
-      <h2 style="margin-top:0; color:#0ff;">霓虹方塊 FPS (雙地圖混戰)</h2>
-      <p style="font-size:12px; color:#ccc;">電腦：WASD 移動 / Space 跳躍 / R 換彈 / 1-3 切槍 / ESC 暫停<br />左鍵射擊（步槍連發） / 狙擊右鍵開鏡 / 先得 10 分勝</p>
-      <div style="margin-bottom:6px;">
-        <input id="nicknameInput" placeholder="輸入你的暱稱 (例: 小明)" maxlength="12" style="width:220px; text-align:center;" />
+      <div class="lobby-left">
+        <h2 style="margin-top:0; color:#0ff;">霓虹方塊 FPS (雙地圖混戰)</h2>
+        <p class="lobby-hint" style="font-size:12px; color:#ccc;">電腦：WASD 移動 / Space 跳躍 / R 換彈 / 1-3 切槍 / ESC 暫停<br />左鍵射擊（步槍連發） / 狙擊右鍵開鏡 / 先得 10 分勝</p>
+        <div style="margin-bottom:6px;">
+          <input id="nicknameInput" placeholder="輸入你的暱稱 (例: 小明)" maxlength="12" style="width:220px; text-align:center;" />
+        </div>
+        <div style="margin-bottom:8px;">
+          <select id="mapSelect" style="width:248px; text-align:center;">
+            <option value="arena">地圖 1：霓虹競技場 (黑夜平面)</option>
+            <option value="skydeck">地圖 2：立體天台 (白天+強力跳墊+斜坡)</option>
+          </select>
+        </div>
+        <div>
+          <button id="hostBtn" type="button">建立混戰房間 (房主)</button>
+          <button id="openSettingsBtn" type="button" style="background:#2d2d44; color:#0ff; border:1px solid #0ff;">⚙ 設定</button>
+        </div>
+        <div style="margin-top:8px;">
+          <input id="joinId" placeholder="輸入 4 位數房號" maxlength="4" />
+          <button id="joinBtn" type="button">加入混戰</button>
+        </div>
+        <div style="margin-top:10px; display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap;">
+          <button id="botBtn" type="button" style="background:#a55eea; color:#fff; margin:0;">🤖 1v1 AI</button>
+          <button id="ffaBotBtn" type="button" style="background:#ff5252; color:#fff; margin:0;">🔥 4 人 AI 大混戰</button>
+          <select id="botDiff" style="margin:0; font-size:13px;">
+            <option value="easy">簡單</option>
+            <option value="normal" selected>普通</option>
+            <option value="hard">困難</option>
+          </select>
+        </div>
+        <div style="margin-top:10px;">
+          <button id="rangeBtn" type="button" style="background:#ff9f43; width:240px;">🎯 靶場挑戰 (限時 60 秒)</button>
+        </div>
       </div>
-      <div style="margin-bottom:8px;">
-        <select id="mapSelect" style="width:248px; text-align:center;">
-          <option value="arena">地圖 1：霓虹競技場 (黑夜平面)</option>
-          <option value="skydeck">地圖 2：立體天台 (白天+強力跳墊+斜坡)</option>
-        </select>
-      </div>
-      <div>
-        <button id="hostBtn" type="button">建立混戰房間 (房主)</button>
-        <button id="openSettingsBtn" type="button" style="background:#2d2d44; color:#0ff; border:1px solid #0ff;">⚙ 設定</button>
-      </div>
-      <div style="margin-top:8px;">
-        <input id="joinId" placeholder="輸入 4 位數房號" maxlength="4" />
-        <button id="joinBtn" type="button">加入混戰</button>
-      </div>
-      <div style="margin-top:10px; display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap;">
-        <button id="botBtn" type="button" style="background:#a55eea; color:#fff; margin:0;">🤖 1v1 AI</button>
-        <button id="ffaBotBtn" type="button" style="background:#ff5252; color:#fff; margin:0;">🔥 4 人 AI 大混戰</button>
-        <select id="botDiff" style="margin:0; font-size:13px;">
-          <option value="easy">簡單</option>
-          <option value="normal" selected>普通</option>
-          <option value="hard">困難</option>
-        </select>
-      </div>
-      <div style="margin-top:10px;">
-        <button id="rangeBtn" type="button" style="background:#ff9f43; width:240px;">🎯 靶場挑戰 (限時 60 秒)</button>
-      </div>
-      <div id="statusMsg">尚未連線</div>
-      <div id="lobbyPlayerList" style="display:none; margin-top:6px; font-size:12px; color:#0ff;"></div>
-      <button id="enterHostBtn" type="button">立即進入遊戲</button>
-      <div id="leaderboardPanel">
-        <div class="lb-title">🏆 靶場最高分排行榜 Top 10</div>
-        <div id="leaderboardList">載入中...</div>
+
+      <div class="lobby-right">
+        <div id="statusMsg">尚未連線</div>
+        <div id="lobbyPlayerList" style="display:none; margin-top:6px; font-size:12px; color:#0ff;"></div>
+        <button id="enterHostBtn" type="button">立即進入遊戲</button>
+        <div id="leaderboardPanel">
+          <div class="lb-title">🏆 靶場最高分排行榜 Top 10</div>
+          <div id="leaderboardList">載入中...</div>
+        </div>
       </div>
     </div>
   </div>
@@ -1039,16 +1106,21 @@
 
     function startSpectate(killerId, killerName) {
       isSpectating = true; isFiring = false; setScope(false);
+      gun.visible = false;
       spectateTargetId = killerId;
       spectateEndAt = performance.now() + 2200;
       spectateTargetEl.textContent = killerName || '對手';
       spectateBanner.style.display = 'block';
       sfx.ko();
+      if (gameMode === 'mp') {
+        sendNet({ type: 'state', x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, hp: 0, name: myNickname });
+      }
     }
 
     function finishRespawn() {
       isSpectating = false;
       spectateBanner.style.display = 'none';
+      gun.visible = !isScoped;
       hp = 100; updateHpUI();
       const sp = findSafeSpawn();
       playerPos.set(sp.x, PLAYER_EYE_HEIGHT, sp.z);
@@ -1111,6 +1183,7 @@
 
       matchEnded = true; isPlaying = false; isFiring = false; isSpectating = false;
       spectateBanner.style.display = 'none';
+      gun.visible = true;
       setScope(false); lowHpVignette.classList.remove('active');
       pauseOverlay.style.display = 'none';
       if (document.pointerLockElement) document.exitPointerLock();
@@ -1126,6 +1199,7 @@
     function resetMatchState() {
       matchEnded = false; isSpectating = false; killStreak = 0;
       spectateBanner.style.display = 'none';
+      gun.visible = true;
       matchOverModal.style.display = 'none'; pauseOverlay.style.display = 'none';
       score = 0; hp = 100; killFeedEl.innerHTML = '';
       weaponAmmo.rifle = 20; weaponAmmo.shotgun = 6; weaponAmmo.sniper = 5;
@@ -1299,9 +1373,9 @@
 
     const WEAPON_ORDER = ['rifle', 'shotgun', 'sniper'];
     const WEAPONS = {
-      rifle:   { name: '步槍',   maxAmmo: 20, damage: 25, headDamage: 50,  pellets: 1, spread: 0,     cooldown: 115, reloadMs: 1200, auto: true,  recoilPitch: 0.012, color: 0x00ffff },
-      shotgun: { name: '霰彈槍', maxAmmo: 6,  damage: 18, headDamage: 30,  pellets: 5, spread: 0.055, cooldown: 520, reloadMs: 1500, auto: false, recoilPitch: 0.04,  color: 0xff9f43 },
-      sniper:  { name: '狙擊槍', maxAmmo: 5,  damage: 75, headDamage: 100, pellets: 1, spread: 0,     cooldown: 800, reloadMs: 1600, auto: false, recoilPitch: 0.055, color: 0xff2e63 }
+      rifle:   { name: '步槍',   maxAmmo: 20, damage: 25, headDamage: 50,  pellets: 1, spread: 0,    cooldown: 115, reloadMs: 1200, auto: true,  recoilPitch: 0.012, color: 0x00ffff },
+      shotgun: { name: '霰彈槍', maxAmmo: 6,  damage: 18, headDamage: 30,  pellets: 6, spread: 0.11, cooldown: 520, reloadMs: 1500, auto: false, recoilPitch: 0.04,  color: 0xff9f43 },
+      sniper:  { name: '狙擊槍', maxAmmo: 5,  damage: 75, headDamage: 100, pellets: 1, spread: 0,    cooldown: 800, reloadMs: 1600, auto: false, recoilPitch: 0.055, color: 0xff2e63 }
     };
 
     let currentWeapon = 'rifle';
@@ -1326,7 +1400,7 @@
       camera.updateProjectionMatrix();
       scopeOverlay.style.display = isScoped ? 'block' : 'none';
       crosshairEl.style.display = isScoped ? 'none' : 'block';
-      gun.visible = !isScoped;
+      gun.visible = !isScoped && !isSpectating;
     }
 
     function updateAmmoUI() {
@@ -1366,6 +1440,7 @@
       myNickname = getCleanNickname();
       hp = 100; matchEnded = false; isSpectating = false; killStreak = 0; killFeedEl.innerHTML = '';
       spectateBanner.style.display = 'none';
+      gun.visible = true;
       enterHostBtn.style.display = 'none'; pauseOverlay.style.display = 'none';
       updateHpUI(); updateAmmoUI(); updateScoreboard();
       document.getElementById('ui').style.display = 'none';
@@ -1657,6 +1732,7 @@
         rp.targetPos.set(data.x, data.y - PLAYER_EYE_HEIGHT, data.z);
         rp.targetYaw = data.yaw;
         rp.hp = data.hp ?? 100;
+        rp.mesh.visible = (rp.hp > 0);
         updateNameplate(rp.mesh.userData.nameplate, rp.hp);
         if (isHost && data.name && lobbyPlayers.get(from) !== data.name) {
           lobbyPlayers.set(from, data.name);
@@ -1870,8 +1946,8 @@
           ? [...Array.from(remotePlayers.values()).map(r => r.mesh), ...obstacles]
           : [...bots.map(b => b.mesh), ...obstacles]);
 
-      const start = new THREE.Vector3(0, 0.025, -0.72);
-      gun.localToWorld(start);
+      camera.updateMatrixWorld();
+      const start = new THREE.Vector3(0.18, -0.16, -0.55).applyMatrix4(camera.matrixWorld);
 
       let anyHit = false, anyHead = false, anyMoving = false;
       const dmgByOwner = new Map();
@@ -1960,6 +2036,7 @@
       if (gameMode === 'mp') sendNet({ type: 'leave' });
       isPlaying = false; gameMode = 'lobby'; isFiring = false; matchEnded = false; isSpectating = false;
       spectateBanner.style.display = 'none';
+      gun.visible = true;
       setScope(false); mobMoveX = 0; mobMoveY = 0; speedBoostUntil = 0;
       speedBadgeEl.style.display = 'none'; lowHpVignette.classList.remove('active');
       matchOverModal.style.display = 'none'; pauseOverlay.style.display = 'none';
@@ -2081,6 +2158,7 @@
         }
       } else if (gameMode === 'mp') {
         for (const rp of remotePlayers.values()) {
+          if (!rp.mesh.visible) continue;
           radarCtx.fillStyle = rp.cssColor;
           radarCtx.beginPath(); radarCtx.arc(RADAR_CENTER + rp.mesh.position.x * RADAR_SCALE, RADAR_CENTER + rp.mesh.position.z * RADAR_SCALE, 3.8, 0, Math.PI * 2); radarCtx.fill();
         }
@@ -2146,6 +2224,21 @@
             finishRespawn();
           } else {
             respawnTimerEl.textContent = (leftMs / 1000).toFixed(1);
+
+            if (gameMode === 'bot1v1' || gameMode === 'botffa') {
+              updateBotsAI(dt);
+            } else if (gameMode === 'mp') {
+              for (const rp of remotePlayers.values()) {
+                rp.mesh.position.lerp(rp.targetPos, Math.min(1, dt * 14));
+                rp.mesh.rotation.y = rp.targetYaw;
+                animateCharacterLimbs(rp.mesh, rp.prevPos, dt);
+              }
+              if (now - lastSync > 40) {
+                sendNet({ type: 'state', x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, hp: 0, name: myNickname });
+                lastSync = now;
+              }
+            }
+
             const bot = bots.find(b => b.id === spectateTargetId);
             const rp = remotePlayers.get(spectateTargetId);
             const targetObj = bot ? bot.mesh : (rp ? rp.mesh : null);
@@ -2155,7 +2248,6 @@
               camera.position.copy(targetObj.position).add(camOffset);
               camera.lookAt(lookPos);
             }
-            if (gameMode === 'bot1v1' || gameMode === 'botffa') updateBotsAI(dt);
             renderer.render(scene, camera);
             return;
           }
