@@ -662,6 +662,28 @@
       mapGroup.add(group);
       obstacles.push(mesh);
       ramps.push({ x, z, hx: w / 2, hz: d / 2, yLow, yHigh, dir });
+
+      // 幫斜坡背面與底下補上實體碰撞盒，防止從後方穿過去
+      const slices = 4;
+      for (let i = 0; i < slices; i++) {
+        const t = (i + 1) / slices;
+        const h = yLow + (yHigh - yLow) * t - 0.15;
+        if (h <= 0.1) continue;
+        if (dir === '+x') {
+          const sw = w / slices;
+          colliders.push({ x: x - w / 2 + sw * (i + 0.5), z, hx: sw / 2, hz: d / 2, minY: 0, maxY: h });
+        } else if (dir === '-x') {
+          const sw = w / slices;
+          colliders.push({ x: x + w / 2 - sw * (i + 0.5), z, hx: sw / 2, hz: d / 2, minY: 0, maxY: h });
+        } else if (dir === '+z') {
+          const sd = d / slices;
+          colliders.push({ x, z: z - d / 2 + sd * (i + 0.5), hx: w / 2, hz: sd / 2, minY: 0, maxY: h });
+        } else if (dir === '-z') {
+          const sd = d / slices;
+          colliders.push({ x, z: z + d / 2 - sd * (i + 0.5), hx: w / 2, hz: sd / 2, minY: 0, maxY: h });
+        }
+      }
+
       return group;
     }
 
@@ -1963,8 +1985,9 @@
 
       const isMovingNow = !!(keys['KeyW'] || keys['KeyS'] || keys['KeyA'] || keys['KeyD'] || Math.abs(mobMoveX) > 0.1 || Math.abs(mobMoveY) > 0.1);
       const movePenalty = isMovingNow ? (currentWeapon === 'sniper' ? 0.08 : 0.045) : 0;
-      const totalSpread = w.spread + movePenalty;
-      if (isMovingNow) crosshairSpread = Math.min(2.6, crosshairSpread + 0.45);
+      const hipfirePenalty = (currentWeapon === 'sniper' && !isScoped) ? 0.16 : 0;
+      const totalSpread = w.spread + movePenalty + hipfirePenalty;
+      if (isMovingNow || hipfirePenalty > 0) crosshairSpread = Math.min(2.8, crosshairSpread + 0.55);
 
       let anyHit = false, anyHead = false, anyMoving = false;
       const dmgByOwner = new Map();
