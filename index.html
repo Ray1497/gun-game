@@ -18,6 +18,7 @@
       padding: 10px 14px; margin: 5px; border-radius: 6px; border: none; font-size: 14px;
     }
     input, select { background: #2d2d44; color: #fff; }
+    select:disabled { opacity: 0.55; cursor: not-allowed; }
     input { width: 170px; }
     button { background: #00d2ff; color: #000; font-weight: bold; cursor: pointer; }
     button:hover { background: #3ae0ff; }
@@ -155,6 +156,8 @@
       position: fixed; inset: 0; background: rgba(255, 63, 52, 0.35);
       pointer-events: none; opacity: 0; transition: opacity 0.15s;
     }
+
+    /* 手機版頂部快捷列 */
     #pauseActions {
       position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
       display: none; gap: 8px; z-index: 20; pointer-events: auto; align-items: center;
@@ -171,6 +174,17 @@
       cursor: pointer; margin: 0;
     }
     #hudSettingsBtn:hover, #fullscreenBtn:hover { background: rgba(0, 255, 255, 0.2); }
+
+    /* 電腦版按 ESC 的置中暫停選單 */
+    #pauseOverlay {
+      display: none; position: fixed; inset: 0; z-index: 25;
+      background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; pointer-events: auto;
+    }
+    #pauseOverlay .panel {
+      min-width: 260px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #pauseOverlay button { width: 100%; margin: 2px 0; }
 
     #weaponBar {
       position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
@@ -234,6 +248,20 @@
     #mobReload { bottom: 44px; right: 124px; width: 56px; height: 56px; font-size: 13px; }
     #mobCycle { bottom: 124px; right: 112px; width: 56px; height: 56px; font-size: 13px; background: rgba(255, 159, 67, 0.65); border-color: #ff9f43; }
     #mobScope { bottom: 190px; right: 40px; width: 56px; height: 56px; font-size: 13px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; display: none; }
+
+    /* 手機橫屏（矮螢幕）專屬排版：防止開始介面被切掉點不到 */
+    @media (max-height: 560px) and (orientation: landscape) {
+      #ui { overflow-y: auto; padding: 8px 0; justify-content: flex-start; }
+      #ui .panel {
+        width: 92vw; max-width: 680px; padding: 10px 14px;
+        margin: auto 0; max-height: 94vh; overflow-y: auto; box-sizing: border-box;
+      }
+      #ui .panel h2 { font-size: 16px; margin-bottom: 4px; }
+      #ui .panel p { font-size: 10px; margin: 2px 0 6px 0; line-height: 1.3; }
+      #ui input, #ui button, #ui select { padding: 6px 10px; margin: 2px 3px; font-size: 12px; }
+      #leaderboardPanel { margin-top: 6px; padding: 6px 10px; max-height: 75px; font-size: 11px; }
+      #statusMsg { margin-top: 4px; font-size: 12px; }
+    }
   </style>
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -244,7 +272,7 @@
   <div id="ui">
     <div class="panel">
       <h2 style="margin-top:0; color:#0ff;">霓虹方塊 FPS (雙地圖混戰)</h2>
-      <p style="font-size:12px; color:#ccc;">電腦：WASD 移動 / Space 跳躍 / R 換彈 / 1-3 切槍<br />左鍵射擊（步槍連發） / 狙擊右鍵開鏡 / 先得 10 分勝</p>
+      <p style="font-size:12px; color:#ccc;">電腦：WASD 移動 / Space 跳躍 / R 換彈 / 1-3 切槍 / ESC 暫停<br />左鍵射擊（步槍連發） / 狙擊右鍵開鏡 / 先得 10 分勝</p>
       <div style="margin-bottom:6px;">
         <input id="nicknameInput" placeholder="輸入你的暱稱 (例: 小明)" maxlength="12" style="width:220px; text-align:center;" />
       </div>
@@ -359,10 +387,22 @@
       <div id="mobScope" class="mob-btn">開鏡</div>
     </div>
 
+    <!-- 手機版快捷按鈕 -->
     <div id="pauseActions">
       <button id="fullscreenBtn" type="button">⛶ 全螢幕</button>
       <button id="hudSettingsBtn" type="button">⚙ 設定</button>
       <button id="exitBtn" type="button">退出</button>
+    </div>
+
+    <!-- 電腦版 ESC 暫停選單 -->
+    <div id="pauseOverlay">
+      <div class="panel">
+        <h2 style="margin:0 0 8px 0; color:#0ff;">⏸ 遊戲暫停</h2>
+        <button id="resumeBtn" type="button" style="background:#00e676; color:#000;">繼續遊戲</button>
+        <button id="pauseSettingsBtn" type="button" style="background:#2d2d44; color:#0ff; border:1px solid #0ff;">⚙ 遊戲設定</button>
+        <button id="pauseFullscreenBtn" type="button" style="background:#2d2d44; color:#fff; border:1px solid #555;">⛶ 切換全螢幕</button>
+        <button id="pauseExitBtn" type="button" style="background:#ff5252; color:#fff;">退出到大廳</button>
+      </div>
     </div>
   </div>
 
@@ -381,18 +421,25 @@
       try { localStorage.setItem(key, val); } catch (e) {}
     }
 
-    // ========= 遊戲設定 =========
+    // ========= 遊戲設定與本地記憶 =========
     let sensitivity = parseFloat(safeGet('fps_sensitivity', '1.0')) || 1.0;
     let masterVolume = parseFloat(safeGet('fps_volume', '1.0'));
     if (isNaN(masterVolume)) masterVolume = 1.0;
 
     const settingsModal = document.getElementById('settingsModal');
     const matchOverModal = document.getElementById('matchOverModal');
+    const pauseOverlay = document.getElementById('pauseOverlay');
     const sensSlider = document.getElementById('sensSlider');
     const sensValue = document.getElementById('sensValue');
     const volSlider = document.getElementById('volSlider');
     const volValue = document.getElementById('volValue');
     const enterHostBtn = document.getElementById('enterHostBtn');
+    const nickInput = document.getElementById('nicknameInput');
+    const mapSelect = document.getElementById('mapSelect');
+
+    const savedNick = safeGet('fps_nickname', '');
+    if (savedNick) nickInput.value = savedNick;
+    nickInput.addEventListener('input', () => safeSet('fps_nickname', nickInput.value.trim()));
 
     sensSlider.value = sensitivity;
     sensValue.textContent = sensitivity.toFixed(1);
@@ -412,13 +459,17 @@
     });
 
     function openSettings() { settingsModal.style.display = 'flex'; }
-    function closeSettings() { settingsModal.style.display = 'none'; }
+    function closeSettings() {
+      settingsModal.style.display = 'none';
+      if (isPlaying && !isMobile && !matchEnded && document.pointerLockElement !== renderer.domElement) {
+        pauseOverlay.style.display = 'flex';
+      }
+    }
     document.getElementById('openSettingsBtn').addEventListener('click', openSettings);
     document.getElementById('hudSettingsBtn').addEventListener('click', openSettings);
     document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
 
-    document.getElementById('fullscreenBtn').addEventListener('click', (e) => {
-      e.stopPropagation();
+    function toggleFullscreen() {
       if (!document.fullscreenElement) {
         const el = document.documentElement;
         if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
@@ -427,7 +478,9 @@
         if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
         else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
       }
-    });
+    }
+    document.getElementById('fullscreenBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+    document.getElementById('pauseFullscreenBtn').addEventListener('click', toggleFullscreen);
 
     // ========= 1. 基礎 Three.js 場景 =========
     const scene = new THREE.Scene();
@@ -479,10 +532,7 @@
 
     function clearMap() {
       while (mapGroup.children.length > 0) mapGroup.remove(mapGroup.children[0]);
-      obstacles.length = 0;
-      colliders.length = 0;
-      ramps.length = 0;
-      jumpPads.length = 0;
+      obstacles.length = 0; colliders.length = 0; ramps.length = 0; jumpPads.length = 0;
     }
 
     function applyTheme(isDay) {
@@ -490,22 +540,16 @@
         scene.background = new THREE.Color(0x87ceeb);
         scene.fog = new THREE.Fog(0x87ceeb, 30, 120);
         floor.material.color.setHex(0xd8e2dc);
-        dirLight.color.setHex(0xfff5e4);
-        dirLight.intensity = 1.25;
-        rimLight.color.setHex(0x90caf9);
-        rimLight.intensity = 0.5;
-        overheadRing.visible = false;
-        gridHelper.visible = false;
+        dirLight.color.setHex(0xfff5e4); dirLight.intensity = 1.25;
+        rimLight.color.setHex(0x90caf9); rimLight.intensity = 0.5;
+        overheadRing.visible = false; gridHelper.visible = false;
       } else {
         scene.background = new THREE.Color(0x090d16);
         scene.fog = new THREE.Fog(0x090d16, 12, 68);
         floor.material.color.setHex(0x131b2f);
-        dirLight.color.setHex(0x00ffff);
-        dirLight.intensity = 0.9;
-        rimLight.color.setHex(0xff2e63);
-        rimLight.intensity = 0.45;
-        overheadRing.visible = true;
-        gridHelper.visible = true;
+        dirLight.color.setHex(0x00ffff); dirLight.intensity = 0.9;
+        rimLight.color.setHex(0xff2e63); rimLight.intensity = 0.45;
+        overheadRing.visible = true; gridHelper.visible = true;
       }
     }
 
@@ -515,7 +559,6 @@
       mapGroup.add(mesh);
       obstacles.push(mesh);
       colliders.push({ x, z, hx: w / 2, hz: d / 2, minY: yBottom, maxY: yBottom + h });
-
       if (trimMat) {
         const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.14, d + 0.08), trimMat);
         trim.position.set(x, yBottom + h - 0.1, z);
@@ -537,25 +580,16 @@
       const thick = 0.25;
 
       const group = new THREE.Group();
-      const geo = isX
-        ? new THREE.BoxGeometry(slopeLen, thick, d)
-        : new THREE.BoxGeometry(w, thick, slopeLen);
+      const geo = isX ? new THREE.BoxGeometry(slopeLen, thick, d) : new THREE.BoxGeometry(w, thick, slopeLen);
       const mesh = new THREE.Mesh(geo, mat);
       group.add(mesh);
 
       if (railMat) {
-        const rGeo = isX
-          ? new THREE.BoxGeometry(slopeLen, 0.35, 0.16)
-          : new THREE.BoxGeometry(0.16, 0.35, slopeLen);
+        const rGeo = isX ? new THREE.BoxGeometry(slopeLen, 0.35, 0.16) : new THREE.BoxGeometry(0.16, 0.35, slopeLen);
         const r1 = new THREE.Mesh(rGeo, railMat);
         const r2 = new THREE.Mesh(rGeo, railMat);
-        if (isX) {
-          r1.position.set(0, 0.2, d / 2 - 0.08);
-          r2.position.set(0, 0.2, -d / 2 + 0.08);
-        } else {
-          r1.position.set(w / 2 - 0.08, 0.2, 0);
-          r2.position.set(-w / 2 + 0.08, 0.2, 0);
-        }
+        if (isX) { r1.position.set(0, 0.2, d / 2 - 0.08); r2.position.set(0, 0.2, -d / 2 + 0.08); }
+        else { r1.position.set(w / 2 - 0.08, 0.2, 0); r2.position.set(-w / 2 + 0.08, 0.2, 0); }
         group.add(r1, r2);
       }
 
@@ -573,40 +607,23 @@
 
     function addJumpPad(x, z, y = 0, power = 17.5) {
       const g = new THREE.Group();
-      const base = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.3, 1.5, 0.18, 24),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 })
-      );
-      const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.0, 1.0, 0.22, 24),
-        new THREE.MeshStandardMaterial({ color: 0x00ffaa, emissive: 0x00cc88, emissiveIntensity: 0.9 })
-      );
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(1.15, 0.08, 10, 32),
-        new THREE.MeshBasicMaterial({ color: 0xffffff })
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.2;
-      g.add(base, core, ring);
-      g.position.set(x, y + 0.09, z);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.5, 0.18, 24), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 }));
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.22, 24), new THREE.MeshStandardMaterial({ color: 0x00ffaa, emissive: 0x00cc88, emissiveIntensity: 0.9 }));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 10, 32), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.2;
+      g.add(base, core, ring); g.position.set(x, y + 0.09, z);
       mapGroup.add(g);
       jumpPads.push({ x, z, y, power, ring, cooldown: 0 });
     }
 
     function addTree(x, z, y = 0, scale = 1.0) {
       const g = new THREE.Group();
-      const trunk = new THREE.Mesh(
-        new THREE.BoxGeometry(0.45 * scale, 1.8 * scale, 0.45 * scale),
-        new THREE.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.9 })
-      );
+      const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.45 * scale, 1.8 * scale, 0.45 * scale), new THREE.MeshStandardMaterial({ color: 0x6d4c41, roughness: 0.9 }));
       trunk.position.y = 0.9 * scale;
       const leafMat = new THREE.MeshStandardMaterial({ color: 0x4caf50, roughness: 0.8 });
-      const l1 = new THREE.Mesh(new THREE.BoxGeometry(2.0 * scale, 1.2 * scale, 2.0 * scale), leafMat);
-      l1.position.y = 2.1 * scale;
-      const l2 = new THREE.Mesh(new THREE.BoxGeometry(1.4 * scale, 1.0 * scale, 1.4 * scale), leafMat);
-      l2.position.y = 3.0 * scale;
-      g.add(trunk, l1, l2);
-      g.position.set(x, y, z);
+      const l1 = new THREE.Mesh(new THREE.BoxGeometry(2.0 * scale, 1.2 * scale, 2.0 * scale), leafMat); l1.position.y = 2.1 * scale;
+      const l2 = new THREE.Mesh(new THREE.BoxGeometry(1.4 * scale, 1.0 * scale, 1.4 * scale), leafMat); l2.position.y = 3.0 * scale;
+      g.add(trunk, l1, l2); g.position.set(x, y, z);
       mapGroup.add(g);
     }
 
@@ -614,22 +631,16 @@
       const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
       const g = new THREE.Group();
       const c1 = new THREE.Mesh(new THREE.BoxGeometry(5 * scale, 1.4 * scale, 3 * scale), mat);
-      const c2 = new THREE.Mesh(new THREE.BoxGeometry(3.2 * scale, 1.8 * scale, 2.6 * scale), mat);
-      c2.position.set(1.2 * scale, 1.0 * scale, 0);
-      g.add(c1, c2);
-      g.position.set(x, y, z);
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(3.2 * scale, 1.8 * scale, 2.6 * scale), mat); c2.position.set(1.2 * scale, 1.0 * scale, 0);
+      g.add(c1, c2); g.position.set(x, y, z);
       mapGroup.add(g);
     }
 
     function addPlanter(x, z, y = 0) {
       const mat = new THREE.MeshStandardMaterial({ color: 0xb0bec5, roughness: 0.7 });
       addBox(3.2, 0.7, 3.2, x, z, y, mat);
-      const grass = new THREE.Mesh(
-        new THREE.BoxGeometry(2.8, 0.12, 2.8),
-        new THREE.MeshStandardMaterial({ color: 0x66bb6a })
-      );
-      grass.position.set(x, y + 0.71, z);
-      mapGroup.add(grass);
+      const grass = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 2.8), new THREE.MeshStandardMaterial({ color: 0x66bb6a }));
+      grass.position.set(x, y + 0.71, z); mapGroup.add(grass);
       addTree(x, z, y + 0.75, 0.9);
     }
 
@@ -641,8 +652,7 @@
       const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 0.12), wood); back.position.set(0, 0.85, -0.32);
       const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.52, 0.6), iron); leg1.position.set(-1.0, 0.26, 0);
       const leg2 = leg1.clone(); leg2.position.x = 1.0;
-      g.add(seat, back, leg1, leg2);
-      g.position.set(x, 0, z); g.rotation.y = rotY;
+      g.add(seat, back, leg1, leg2); g.position.set(x, 0, z); g.rotation.y = rotY;
       mapGroup.add(g);
     }
 
@@ -704,44 +714,37 @@
         const dayRamp = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.55 });
         const dayRail = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 });
 
-        // 外牆
         addBox(80, 9, 1.5, 0, -39.5, 0, dayWall, dayAccent);
         addBox(80, 9, 1.5, 0, 39.5, 0, dayWall, dayAccent);
         addBox(1.5, 9, 80, -39.5, 0, 0, dayWall, dayAccent);
         addBox(1.5, 9, 80, 39.5, 0, 0, dayWall, dayAccent);
 
-        // 中央高架平台 (底下可穿過)
         addBox(12, 0.5, 12, 0, 0, 3.1, dayPillar, dayAccent);
         for (const [px, pz] of [[-5, -5], [5, -5], [-5, 5], [5, 5]]) addBox(1.2, 3.1, 1.2, px, pz, 0, dayWall);
         addBox(4, 1.2, 0.8, 0, -3.5, 3.6, dayWood);
         addBox(4, 1.2, 0.8, 0, 3.5, 3.6, dayWood);
 
-        // 高對比亮橘色斜坡 + 深灰護欄
         addRamp(4.5, 10, 0, 11, 0, 3.6, '-z', dayRamp, dayRail);
         addRamp(4.5, 10, 0, -11, 0, 3.6, '+z', dayRamp, dayRail);
         addRamp(10, 4.5, -20, 10.25, 0, 3.6, '-z', dayRamp, dayRail);
         addRamp(10, 4.5, 20, -10.25, 0, 3.6, '+z', dayRamp, dayRail);
 
-        // 東西二層狙擊台 + 空中天橋
         addBox(10, 0.5, 16, -20, 0, 3.1, dayWall, dayAccent);
         addBox(10, 0.5, 16, 20, 0, 3.1, dayWall, dayAccent);
         addBox(9, 0.4, 4, -10.5, 0, 3.2, dayPillar, dayWood);
         addBox(9, 0.4, 4, 10.5, 0, 3.2, dayPillar, dayWood);
 
-        // 角落最高點跳台
         for (const [cx, cz] of [[-20, -18], [20, 18]]) {
           addBox(8, 0.5, 8, cx, cz, 4.9, dayPillar, dayAccent);
           addBox(2.2, 1.6, 2.2, cx + (cx > 0 ? -5 : 5), cz, 0, dayWood);
           addBox(2.2, 3.2, 2.2, cx + (cx > 0 ? -2.5 : 2.5), cz + (cz > 0 ? -5 : 5), 0, dayWall);
         }
 
-        // 4 座強力跳墊
         addJumpPad(-10, 12, 0, 17.5);
         addJumpPad(10, -12, 0, 17.5);
         addJumpPad(-28, 0, 0, 18.5);
         addJumpPad(28, 0, 0, 18.5);
 
-        // 周邊貨櫃掩體
         const cargoBlue = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.6 });
         const cargoRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
         const cargoGreen = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 });
@@ -752,31 +755,19 @@
         addBox(2.4, 1.4, 2.4, -14, 28, 0, dayWood);
         addBox(2.4, 1.4, 2.4, 14, -28, 0, dayWood);
 
-        // 造景：花台、樹木、長椅、路燈、雲朵、天際線
-        addPlanter(-12, -22, 0);
-        addPlanter(12, 22, 0);
-        addPlanter(-30, -28, 0);
-        addPlanter(30, 28, 0);
-        addPlanter(-30, 28, 0);
-        addPlanter(30, -28, 0);
-        addTree(-4.8, -4.8, 3.6, 0.55);
-        addTree(4.8, 4.8, 3.6, 0.55);
+        addPlanter(-12, -22, 0); addPlanter(12, 22, 0);
+        addPlanter(-30, -28, 0); addPlanter(30, 28, 0);
+        addPlanter(-30, 28, 0); addPlanter(30, -28, 0);
+        addTree(-4.8, -4.8, 3.6, 0.55); addTree(4.8, 4.8, 3.6, 0.55);
 
-        addBench(-12, 24, 0);
-        addBench(12, -24, Math.PI);
-        addBench(-30, 14, Math.PI / 2);
-        addBench(30, -14, -Math.PI / 2);
+        addBench(-12, 24, 0); addBench(12, -24, Math.PI);
+        addBench(-30, 14, Math.PI / 2); addBench(30, -14, -Math.PI / 2);
 
-        addStreetLamp(-10, -14);
-        addStreetLamp(10, 14);
-        addStreetLamp(-26, -12);
-        addStreetLamp(26, 12);
+        addStreetLamp(-10, -14); addStreetLamp(10, 14);
+        addStreetLamp(-26, -12); addStreetLamp(26, 12);
 
-        addCloud(-22, 18, -28, 1.4);
-        addCloud(18, 22, -22, 1.8);
-        addCloud(0, 20, 26, 1.6);
-        addCloud(30, 19, 10, 1.3);
-
+        addCloud(-22, 18, -28, 1.4); addCloud(18, 22, -22, 1.8);
+        addCloud(0, 20, 26, 1.6); addCloud(30, 19, 10, 1.3);
         addCitySkyline();
       } else {
         applyTheme(false);
@@ -811,15 +802,16 @@
       }
     }
 
-    document.getElementById('mapSelect').addEventListener('change', (e) => {
+    const savedMap = safeGet('fps_map', 'arena');
+    mapSelect.value = savedMap;
+    loadMap(savedMap);
+
+    mapSelect.addEventListener('change', (e) => {
       const newMapId = e.target.value;
+      safeSet('fps_map', newMapId);
       loadMap(newMapId);
-      // 如果是房主，同步給房間裡所有朋友
-      if (isHost && gameMode === 'mp') {
-        sendNet({ type: 'map', mapId: newMapId });
-      }
+      if (isHost && gameMode === 'mp') sendNet({ type: 'map', mapId: newMapId });
     });
-    loadMap('arena');
 
     // ========= 場地道具 =========
     const pickups = [];
@@ -833,25 +825,15 @@
     function createPickupMesh(type) {
       const g = new THREE.Group();
       if (type === 'heal') {
-        const box = new THREE.Mesh(
-          new THREE.BoxGeometry(0.75, 0.55, 0.75),
-          new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x008844, emissiveIntensity: 0.7 })
-        );
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.75), new THREE.MeshStandardMaterial({ color: 0x00e676, emissive: 0x008844, emissiveIntensity: 0.7 }));
         const crossMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
         const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.78), crossMat);
         const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.78), crossMat);
         g.add(box, c1, c2);
       } else {
-        const core = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.46, 0),
-          new THREE.MeshStandardMaterial({ color: 0xffeb3b, emissive: 0xaa8800, emissiveIntensity: 0.9 })
-        );
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(0.58, 0.05, 8, 24),
-          new THREE.MeshBasicMaterial({ color: 0xffeb3b })
-        );
-        ring.rotation.x = Math.PI / 2;
-        g.add(core, ring);
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), new THREE.MeshStandardMaterial({ color: 0xffeb3b, emissive: 0xaa8800, emissiveIntensity: 0.9 }));
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.05, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffeb3b }));
+        ring.rotation.x = Math.PI / 2; g.add(core, ring);
       }
       return g;
     }
@@ -880,7 +862,7 @@
       }
     }
 
-    // ========= 音效 =========
+    // ========= 武器差異化音效 =========
     let audioCtx = null;
     function getAudioCtx() {
       if (!audioCtx) {
@@ -910,17 +892,22 @@
     function playWeaponShoot(weaponType = 'rifle', volScale = 1.0) {
       const v = Math.max(0, Math.min(1, volScale));
       if (v <= 0.02) return;
-      if (weaponType === 'shotgun') playTone(220, 60, 0.16, 'sawtooth', 0.16 * v);
-      else if (weaponType === 'sniper') playTone(520, 90, 0.26, 'square', 0.16 * v);
-      else playTone(880, 180, 0.1, 'sawtooth', 0.1 * v);
+      if (weaponType === 'shotgun') {
+        playTone(220, 55, 0.16, 'sawtooth', 0.18 * v);
+        setTimeout(() => playTone(620, 420, 0.06, 'square', 0.08 * v), 180);
+      } else if (weaponType === 'sniper') {
+        playTone(480, 65, 0.28, 'sawtooth', 0.2 * v);
+        setTimeout(() => playTone(200, 50, 0.22, 'triangle', 0.09 * v), 90);
+      } else {
+        playTone(880, 180, 0.09, 'sawtooth', 0.1 * v);
+      }
     }
 
     function playRemoteShootSfx(originArr, weaponType = 'rifle') {
       const origin = new THREE.Vector3().fromArray(originArr);
       const dist = playerPos.distanceTo(origin);
-      const maxDist = 42;
-      if (dist >= maxDist) return;
-      playWeaponShoot(weaponType, Math.pow(1 - dist / maxDist, 1.4) * 0.85);
+      if (dist >= 42) return;
+      playWeaponShoot(weaponType, Math.pow(1 - dist / 42, 1.4) * 0.85);
     }
 
     const sfx = {
@@ -977,7 +964,7 @@
     let myNickname = '匿名特工';
 
     function getCleanNickname() {
-      const raw = document.getElementById('nicknameInput').value.trim();
+      const raw = nickInput.value.trim();
       return (raw || '匿名特工').replace(/[.#$[\]/]/g, '');
     }
 
@@ -1072,6 +1059,7 @@
 
       matchEnded = true; isPlaying = false; isFiring = false;
       setScope(false); lowHpVignette.classList.remove('active');
+      pauseOverlay.style.display = 'none';
       if (document.pointerLockElement) document.exitPointerLock();
 
       const iWon = (winName === myNickname);
@@ -1083,7 +1071,7 @@
     }
 
     function resetMatchState() {
-      matchEnded = false; matchOverModal.style.display = 'none';
+      matchEnded = false; matchOverModal.style.display = 'none'; pauseOverlay.style.display = 'none';
       score = 0; hp = 100; killFeedEl.innerHTML = '';
       weaponAmmo.rifle = 20; weaponAmmo.shotgun = 6; weaponAmmo.sniper = 5;
       updateAmmoUI(); updateHpUI();
@@ -1137,6 +1125,41 @@
       return new THREE.Vector3(0, 0, 20);
     }
 
+    // ========= 頭頂血條與暱稱 =========
+    function createNameplate(name) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256; canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const tex = new THREE.CanvasTexture(canvas);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      sprite.scale.set(2.0, 0.5, 1);
+      sprite.position.set(0, 2.35, 0);
+      sprite.userData = { canvas, ctx, tex, name };
+      updateNameplate(sprite, 100);
+      return sprite;
+    }
+
+    function updateNameplate(sprite, curHp) {
+      if (!sprite || !sprite.userData) return;
+      const { canvas, ctx, tex, name } = sprite.userData;
+      const ratio = Math.max(0, Math.min(1, curHp / 100));
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+      ctx.lineWidth = 5;
+      ctx.strokeText(name, 128, 28);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(name, 128, 28);
+
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(48, 38, 160, 14);
+      ctx.fillStyle = ratio > 0.6 ? '#00e676' : (ratio > 0.3 ? '#ffeb3b' : '#ff5252');
+      ctx.fillRect(50, 40, 156 * ratio, 10);
+      tex.needsUpdate = true;
+    }
+
     // ========= 武器與角色 =========
     function buildSciFiRifle() {
       const g = new THREE.Group();
@@ -1163,7 +1186,7 @@
       return g;
     }
 
-    function createCharacterMesh(colorHex, ownerId) {
+    function createCharacterMesh(colorHex, ownerId, displayName = '對手') {
       const group = new THREE.Group();
       const armorMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4, metalness: 0.35 });
       const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e272e, roughness: 0.6 });
@@ -1185,8 +1208,9 @@
       const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.24), darkMat); leftLeg.position.set(-0.18, 0.36, 0);
       const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.72, 0.24), darkMat); rightLeg.position.set(0.18, 0.36, 0);
 
-      group.add(torso, chestCore, head, visor, leftArm, rightArm, leftLeg, rightLeg);
-      group.userData = { ownerId, leftArm, leftLeg, rightLeg, walkPhase: 0 };
+      const nameplate = createNameplate(displayName);
+      group.add(torso, chestCore, head, visor, leftArm, rightArm, leftLeg, rightLeg, nameplate);
+      group.userData = { ownerId, leftArm, leftLeg, rightLeg, nameplate, walkPhase: 0 };
       group.traverse(child => { if (child.isMesh) child.userData.ownerId = ownerId; });
       return group;
     }
@@ -1286,7 +1310,7 @@
     function startGame() {
       myNickname = getCleanNickname();
       hp = 100; matchEnded = false; killFeedEl.innerHTML = '';
-      enterHostBtn.style.display = 'none';
+      enterHostBtn.style.display = 'none'; pauseOverlay.style.display = 'none';
       updateHpUI(); updateAmmoUI(); updateScoreboard();
       document.getElementById('ui').style.display = 'none';
       document.getElementById('hud').style.display = 'block';
@@ -1301,13 +1325,11 @@
       }
     }
 
-    enterHostBtn.addEventListener('click', () => {
-      if (gameMode === 'mp' && !isPlaying) startGame();
-    });
+    enterHostBtn.addEventListener('click', () => { if (gameMode === 'mp' && !isPlaying) startGame(); });
 
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     renderer.domElement.addEventListener('mousedown', (e) => {
-      if (isMobile || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex') return;
+      if (isMobile || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex' || pauseOverlay.style.display === 'flex') return;
       if (e.button === 2 && isPlaying && currentWeapon === 'sniper') setScope(!isScoped);
       else if (e.button === 0 && isPlaying) {
         if (document.pointerLockElement !== renderer.domElement) {
@@ -1332,6 +1354,31 @@
     });
     window.addEventListener('keyup', (e) => keys[e.code] = false);
 
+    // ========= 電腦版 ESC 暫停選單 =========
+    document.addEventListener('pointerlockchange', () => {
+      const locked = (document.pointerLockElement === renderer.domElement);
+      if (!locked) isFiring = false;
+      if (isMobile) return;
+      if (isPlaying && !matchEnded && settingsModal.style.display !== 'flex') {
+        pauseOverlay.style.display = locked ? 'none' : 'flex';
+      }
+    });
+
+    document.getElementById('resumeBtn').addEventListener('click', () => {
+      pauseOverlay.style.display = 'none';
+      if (isPlaying && !isMobile) {
+        try { renderer.domElement.requestPointerLock(); } catch (e) {}
+      }
+    });
+    document.getElementById('pauseSettingsBtn').addEventListener('click', () => {
+      pauseOverlay.style.display = 'none';
+      openSettings();
+    });
+    document.getElementById('pauseExitBtn').addEventListener('click', () => {
+      pauseOverlay.style.display = 'none';
+      exitToLobby();
+    });
+
     // ========= AI 系統 =========
     const BOT_CONFIGS = {
       easy:   { speed: 4.5, fireRate: 1.35, accuracy: 0.25, damage: 12 },
@@ -1343,6 +1390,7 @@
     function clearBots() { while (bots.length > 0) scene.remove(bots.pop().mesh); }
     function respawnBotEntity(bot) {
       bot.hp = 100; bot.weapon = 'rifle';
+      updateNameplate(bot.mesh.userData.nameplate, bot.hp);
       const sp = findSafeSpawn();
       bot.mesh.position.set(sp.x, 0, sp.z);
       bot.prevPos.copy(bot.mesh.position);
@@ -1357,7 +1405,7 @@
 
       for (let i = 0; i < count; i++) {
         const id = `bot_${i}`;
-        const mesh = createCharacterMesh(ENEMY_COLORS[i % ENEMY_COLORS.length], id);
+        const mesh = createCharacterMesh(ENEMY_COLORS[i % ENEMY_COLORS.length], id, botNames[i]);
         scene.add(mesh);
         const bot = {
           id, name: botNames[i], cssColor: ENEMY_CSS[i % ENEMY_CSS.length],
@@ -1416,7 +1464,9 @@
           move.copy(toHeal).normalize();
           if (Math.hypot(pos.x - targetHeal.x, pos.z - targetHeal.z) < 1.6) {
             targetHeal.active = false; targetHeal.mesh.visible = false; targetHeal.respawnAt = performance.now() + 12000;
-            bot.hp = Math.min(100, bot.hp + 30); sfx.pickup();
+            bot.hp = Math.min(100, bot.hp + 30);
+            updateNameplate(bot.mesh.userData.nameplate, bot.hp);
+            sfx.pickup();
           }
         } else {
           bot.mesh.rotation.y = Math.atan2(-toTarget.x, -toTarget.z);
@@ -1474,6 +1524,7 @@
               } else {
                 const other = target.ref;
                 other.hp -= totalDmg;
+                updateNameplate(other.mesh.userData.nameplate, other.hp);
                 if (other.hp <= 0) {
                   bot.score += 1; updateScoreboard();
                   addKillFeed(bot.name, other.name, bot.weapon, false, false);
@@ -1499,15 +1550,19 @@
     function getOrCreateRemotePlayer(id, name = '玩家') {
       if (remotePlayers.has(id)) {
         const rp = remotePlayers.get(id);
-        if (name) rp.name = name;
+        if (name && rp.name !== name) {
+          rp.name = name;
+          rp.mesh.userData.nameplate.userData.name = name;
+          updateNameplate(rp.mesh.userData.nameplate, rp.hp);
+        }
         return rp;
       }
       const idx = remotePlayers.size % ENEMY_COLORS.length;
-      const mesh = createCharacterMesh(ENEMY_COLORS[idx], id);
+      const mesh = createCharacterMesh(ENEMY_COLORS[idx], id, name);
       scene.add(mesh);
       const rp = {
         id, name, mesh, targetPos: new THREE.Vector3(0, 0, -13), targetYaw: 0,
-        prevPos: new THREE.Vector3(0, 0, -13), score: 0, cssColor: ENEMY_CSS[idx]
+        prevPos: new THREE.Vector3(0, 0, -13), score: 0, hp: 100, cssColor: ENEMY_CSS[idx]
       };
       remotePlayers.set(id, rp);
       updateScoreboard();
@@ -1536,6 +1591,8 @@
         const rp = getOrCreateRemotePlayer(from, data.name);
         rp.targetPos.set(data.x, data.y - PLAYER_EYE_HEIGHT, data.z);
         rp.targetYaw = data.yaw;
+        rp.hp = data.hp ?? 100;
+        updateNameplate(rp.mesh.userData.nameplate, rp.hp);
       } else if (data.type === 'shoot') {
         spawnLaser(new THREE.Vector3().fromArray(data.start), new THREE.Vector3().fromArray(data.end), 0xff3f34);
         spawnSparks(new THREE.Vector3().fromArray(data.end), 0xff3f34, 6);
@@ -1566,8 +1623,7 @@
       } else if (data.type === 'map') {
         if (data.mapId && data.mapId !== currentMapId) {
           loadMap(data.mapId);
-          const mapSel = document.getElementById('mapSelect');
-          if (mapSel) mapSel.value = data.mapId;
+          mapSelect.value = data.mapId;
           if (isPlaying) {
             const label = data.mapId === 'skydeck' ? '立體天台 (白天)' : '霓虹競技場 (黑夜)';
             showToast(`房主已切換地圖：${label}`, '#00ffff', 1200);
@@ -1599,7 +1655,6 @@
       peer.on('connection', (conn) => {
         conn.on('open', () => {
           clientConns.set(conn.peer, conn);
-          // 新玩家加入時，立刻同步房主當前的地圖
           conn.send({ type: 'map', mapId: currentMapId, from: myPeerId });
           if (isPlaying) showToast('有新玩家加入混戰！', '#00ffcc', 1200);
           else statusMsg.innerHTML = `混戰房號：<b style="font-size:22px; color:#0ff;">${shortCode}</b><br>目前已有 <b style="color:#00e676;">${clientConns.size}</b> 位朋友連線！`;
@@ -1621,6 +1676,7 @@
         hostConn = peer.connect(ROOM_PREFIX + shortCode);
         hostConn.on('open', () => {
           gameMode = 'mp';
+          mapSelect.disabled = true; // 非房主鎖定地圖選單
           document.getElementById('myId').textContent = `${shortCode} (混戰)`;
           timerBoxEl.style.display = 'none';
           document.getElementById('scoreboard').style.display = 'block';
@@ -1688,7 +1744,7 @@
         if (rangeTimeLeft <= 0) {
           clearInterval(rangeTimerInterval);
           isPlaying = false; gameMode = 'lobby'; isFiring = false; setScope(false);
-          clearTargets(); sfx.finish();
+          clearTargets(); sfx.finish(); pauseOverlay.style.display = 'none';
           if (document.pointerLockElement) document.exitPointerLock();
           pauseActions.style.display = 'none'; closeSettings();
           timerBoxEl.style.display = 'none'; timerBoxEl.style.color = '#ffeb3b';
@@ -1791,6 +1847,7 @@
           const bot = bots.find(b => b.id === ownerId);
           if (!bot) continue;
           bot.hp -= dmg;
+          updateNameplate(bot.mesh.userData.nameplate, bot.hp);
           if (bot.hp <= 0) {
             score += 1; updateScoreboard();
             addKillFeed(myNickname, bot.name, currentWeapon, anyHead, true);
@@ -1822,19 +1879,14 @@
       showToast('你已被淘汰！重新進場', '#ff5252', 1500);
     }
 
-    document.addEventListener('pointerlockchange', () => {
-      if (document.pointerLockElement !== renderer.domElement) isFiring = false;
-      if (isMobile) return;
-      pauseActions.style.display = (isPlaying && !matchEnded && document.pointerLockElement !== renderer.domElement) ? 'flex' : 'none';
-    });
-
     function exitToLobby() {
       if (gameMode === 'mp') sendNet({ type: 'leave' });
       isPlaying = false; gameMode = 'lobby'; isFiring = false; matchEnded = false;
       setScope(false); mobMoveX = 0; mobMoveY = 0; speedBoostUntil = 0;
       speedBadgeEl.style.display = 'none'; lowHpVignette.classList.remove('active');
-      matchOverModal.style.display = 'none'; killFeedEl.innerHTML = '';
-      enterHostBtn.style.display = 'none';
+      matchOverModal.style.display = 'none'; pauseOverlay.style.display = 'none';
+      killFeedEl.innerHTML = ''; enterHostBtn.style.display = 'none';
+      mapSelect.disabled = false; // 解鎖地圖選單
       clearInterval(rangeTimerInterval); clearTargets(); clearBots(); clearRemotePlayers();
       if (hostConn) { hostConn.close(); hostConn = null; }
       for (const c of clientConns.values()) c.close();
@@ -2034,7 +2086,6 @@
           isGrounded = false;
         }
 
-        // 跳墊偵測與強力彈射
         for (const jp of jumpPads) {
           jp.ring.position.y = 0.22 + Math.sin(now * 0.008) * 0.14;
           if (jp.cooldown > 0) jp.cooldown -= dt;
@@ -2061,7 +2112,7 @@
         }
         gunRecoil = THREE.MathUtils.lerp(gunRecoil, 0, Math.min(1, dt * 15));
         gun.position.x = THREE.MathUtils.lerp(gun.position.x, GUN_BASE_POS.x + bobX, Math.min(1, dt * 12));
-        gun.position.y = THREE.MathUtils.lerp(gun.position.y, GUN_BASE_POS.y + bobY, Math.min(1, dt * 12));
+        gun.position.y = THREE.MathUtils.lerp(gun.position.y, GUN_BASE_POS.y + bobY + (isReloading ? -0.1 : 0), Math.min(1, dt * 12));
         gun.position.z = GUN_BASE_POS.z + gunRecoil;
         gun.rotation.x = THREE.MathUtils.lerp(gun.rotation.x, isReloading ? -0.6 : gunRecoil * 1.4, Math.min(1, dt * 12));
         gun.rotation.z = THREE.MathUtils.lerp(gun.rotation.z, isReloading ? 0.35 : 0, Math.min(1, dt * 10));
@@ -2086,7 +2137,7 @@
             animateCharacterLimbs(rp.mesh, rp.prevPos, dt);
           }
           if (now - lastSync > 40) {
-            sendNet({ type: 'state', x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, name: myNickname });
+            sendNet({ type: 'state', x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, hp, name: myNickname });
             lastSync = now;
           }
         }
