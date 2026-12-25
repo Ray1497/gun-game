@@ -1206,7 +1206,7 @@
       updateAmmoUI(); updateHpUI();
       playerPos.set(0, PLAYER_EYE_HEIGHT, 20);
       for (const b of bots) { b.score = 0; respawnBotEntity(b); }
-      for (const rp of remotePlayers.values()) rp.score = 0;
+      for (const rp of remotePlayers.values()) { rp.score = 0; rp.hp = 100; rp.mesh.visible = true; }
       updateScoreboard();
       isPlaying = true;
       if (!isMobile) { try { renderer.domElement.requestPointerLock(); } catch (e) {} }
@@ -1750,7 +1750,15 @@
             const killerRp = remotePlayers.get(from);
             if (killerRp) killerRp.score += 1;
             updateScoreboard();
-            sendNet({ type: 'kill', killerId: from, killer: killerName, victim: myNickname, weapon: wType, headshot: !!data.headshot });
+            sendNet({
+              type: 'kill',
+              killerId: from,
+              killer: killerName,
+              victimId: myPeerId,
+              victim: myNickname,
+              weapon: wType,
+              headshot: !!data.headshot
+            });
             if (killerRp && killerRp.score >= WIN_SCORE) checkMatchWinner(killerName);
             else startSpectate(from, killerName);
           } else updateHpUI();
@@ -1761,6 +1769,10 @@
           score += 1; sfx.hit(); registerKillStreak();
           showToast(`淘汰 ${data.victim}！ +1 分`, '#00ffcc', 1200);
         } else { const rp = remotePlayers.get(data.killerId); if (rp) rp.score += 1; }
+        if (data.victimId && data.victimId !== myPeerId) {
+          const vRp = remotePlayers.get(data.victimId);
+          if (vRp) { vRp.hp = 0; vRp.mesh.visible = false; }
+        }
         updateScoreboard();
         addKillFeed(data.killer, data.victim, data.weapon || 'rifle', !!data.headshot, isMyKill);
         checkMatchWinner();
@@ -1949,13 +1961,18 @@
       camera.updateMatrixWorld();
       const start = new THREE.Vector3(0.18, -0.16, -0.55).applyMatrix4(camera.matrixWorld);
 
+      const isMovingNow = !!(keys['KeyW'] || keys['KeyS'] || keys['KeyA'] || keys['KeyD'] || Math.abs(mobMoveX) > 0.1 || Math.abs(mobMoveY) > 0.1);
+      const movePenalty = isMovingNow ? (currentWeapon === 'sniper' ? 0.08 : 0.045) : 0;
+      const totalSpread = w.spread + movePenalty;
+      if (isMovingNow) crosshairSpread = Math.min(2.6, crosshairSpread + 0.45);
+
       let anyHit = false, anyHead = false, anyMoving = false;
       const dmgByOwner = new Map();
       let lastEnd = start;
 
       for (let i = 0; i < w.pellets; i++) {
-        const sx = (Math.random() - 0.5) * w.spread * 2;
-        const sy = (Math.random() - 0.5) * w.spread * 2;
+        const sx = (Math.random() - 0.5) * totalSpread * 2;
+        const sy = (Math.random() - 0.5) * totalSpread * 2;
         raycaster.setFromCamera(new THREE.Vector2(sx, sy), camera);
         const hits = raycaster.intersectObjects(hitTargets, true);
 
@@ -2224,21 +2241,6 @@
             finishRespawn();
           } else {
             respawnTimerEl.textContent = (leftMs / 1000).toFixed(1);
-
-            if (gameMode === 'bot1v1' || gameMode === 'botffa') {
-              updateBotsAI(dt);
-            } else if (gameMode === 'mp') {
-              for (const rp of remotePlayers.values()) {
-                rp.mesh.position.lerp(rp.targetPos, Math.min(1, dt * 14));
-                rp.mesh.rotation.y = rp.targetYaw;
-                animateCharacterLimbs(rp.mesh, rp.prevPos, dt);
-              }
-              if (now - lastSync > 40) {
-                sendNet({ type: 'state', x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, hp: 0, name: myNickname });
-                lastSync = now;
-              }
-            }
-
             const bot = bots.find(b => b.id === spectateTargetId);
             const rp = remotePlayers.get(spectateTargetId);
             const targetObj = bot ? bot.mesh : (rp ? rp.mesh : null);
@@ -2248,80 +2250,78 @@
               camera.position.copy(targetObj.position).add(camOffset);
               camera.lookAt(lookPos);
             }
-            renderer.render(scene, camera);
-            return;
           }
-        }
-
-        if (isFiring && WEAPONS[currentWeapon].auto) shoot();
-        crosshairSpread = THREE.MathUtils.lerp(crosshairSpread, 1.0, Math.min(1, dt * 10));
-        crosshairEl.style.transform = `translate(-50%, -50%) scale(${crosshairSpread.toFixed(2)})`;
-
-        const isBoosted = now < speedBoostUntil;
-        speedBadgeEl.style.display = isBoosted ? 'block' : 'none';
-        const moveSpeed = isBoosted ? 13.6 : 8.5;
-
-        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-        const move = new THREE.Vector3();
-        if (keys['KeyW']) move.add(forward); if (keys['KeyS']) move.sub(forward);
-        if (keys['KeyD']) move.add(right); if (keys['KeyA']) move.sub(right);
-        if (Math.abs(mobMoveY) > 0.1) move.addScaledVector(forward, mobMoveY);
-        if (Math.abs(mobMoveX) > 0.1) move.addScaledVector(right, mobMoveX);
-
-        const isMoving = move.lengthSq() > 0.001;
-        if (isMoving) { move.normalize().multiplyScalar(moveSpeed * dt); playerPos.add(move); }
-
-        const footY = playerPos.y - PLAYER_EYE_HEIGHT;
-        resolveCollisions(playerPos, footY);
-
-        const groundY = getGroundHeight(playerPos.x, playerPos.z, footY);
-        prevVy = vy;
-        vy -= 18 * dt;
-        playerPos.y += vy * dt;
-
-        if (playerPos.y <= groundY + PLAYER_EYE_HEIGHT) {
-          if (!wasGrounded && prevVy < -5.5) {
-            landBob = Math.min(0.32, Math.abs(prevVy) * 0.016);
-          }
-          playerPos.y = groundY + PLAYER_EYE_HEIGHT;
-          vy = 0; isGrounded = true;
         } else {
-          isGrounded = false;
-        }
-        wasGrounded = isGrounded;
+          if (isFiring && WEAPONS[currentWeapon].auto) shoot();
+          crosshairSpread = THREE.MathUtils.lerp(crosshairSpread, 1.0, Math.min(1, dt * 10));
+          crosshairEl.style.transform = `translate(-50%, -50%) scale(${crosshairSpread.toFixed(2)})`;
 
-        for (const jp of jumpPads) {
-          jp.ring.position.y = 0.22 + Math.sin(now * 0.008) * 0.14;
-          if (jp.cooldown > 0) jp.cooldown -= dt;
-          if (jp.cooldown <= 0) {
-            const distXZ = Math.hypot(playerPos.x - jp.x, playerPos.z - jp.z);
-            const curFootY = playerPos.y - PLAYER_EYE_HEIGHT;
-            if (distXZ < 1.35 && Math.abs(curFootY - jp.y) < 0.7) {
-              vy = jp.power; isGrounded = false; jp.cooldown = 0.45;
-              sfx.jumpPad(); showToast('🚀 強力彈射！', '#00ffaa', 700);
+          const isBoosted = now < speedBoostUntil;
+          speedBadgeEl.style.display = isBoosted ? 'block' : 'none';
+          const moveSpeed = isBoosted ? 13.6 : 8.5;
+
+          const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+          const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+          const move = new THREE.Vector3();
+          if (keys['KeyW']) move.add(forward); if (keys['KeyS']) move.sub(forward);
+          if (keys['KeyD']) move.add(right); if (keys['KeyA']) move.sub(right);
+          if (Math.abs(mobMoveY) > 0.1) move.addScaledVector(forward, mobMoveY);
+          if (Math.abs(mobMoveX) > 0.1) move.addScaledVector(right, mobMoveX);
+
+          const isMoving = move.lengthSq() > 0.001;
+          if (isMoving) { move.normalize().multiplyScalar(moveSpeed * dt); playerPos.add(move); }
+
+          const footY = playerPos.y - PLAYER_EYE_HEIGHT;
+          resolveCollisions(playerPos, footY);
+
+          const groundY = getGroundHeight(playerPos.x, playerPos.z, footY);
+          prevVy = vy;
+          vy -= 18 * dt;
+          playerPos.y += vy * dt;
+
+          if (playerPos.y <= groundY + PLAYER_EYE_HEIGHT) {
+            if (!wasGrounded && prevVy < -5.5) {
+              landBob = Math.min(0.32, Math.abs(prevVy) * 0.016);
+            }
+            playerPos.y = groundY + PLAYER_EYE_HEIGHT;
+            vy = 0; isGrounded = true;
+          } else {
+            isGrounded = false;
+          }
+          wasGrounded = isGrounded;
+
+          for (const jp of jumpPads) {
+            jp.ring.position.y = 0.22 + Math.sin(now * 0.008) * 0.14;
+            if (jp.cooldown > 0) jp.cooldown -= dt;
+            if (jp.cooldown <= 0) {
+              const distXZ = Math.hypot(playerPos.x - jp.x, playerPos.z - jp.z);
+              const curFootY = playerPos.y - PLAYER_EYE_HEIGHT;
+              if (distXZ < 1.35 && Math.abs(curFootY - jp.y) < 0.7) {
+                vy = jp.power; isGrounded = false; jp.cooldown = 0.45;
+                sfx.jumpPad(); showToast('🚀 強力彈射！', '#00ffaa', 700);
+              }
             }
           }
+
+          playerPos.x = Math.max(-38, Math.min(38, playerPos.x));
+          playerPos.z = Math.max(-38, Math.min(38, playerPos.z));
+
+          landBob = THREE.MathUtils.lerp(landBob, 0, Math.min(1, dt * 10));
+          camera.position.set(playerPos.x, playerPos.y - landBob, playerPos.z);
+          camera.rotation.order = 'YXZ'; camera.rotation.y = yaw; camera.rotation.x = pitch;
+
+          let bobX = 0, bobY = 0;
+          if (isMoving && isGrounded) {
+            walkBobPhase += dt * (isBoosted ? 13 : 9);
+            bobX = Math.cos(walkBobPhase * 0.5) * 0.015; bobY = Math.sin(walkBobPhase) * 0.015;
+          }
+          gunRecoil = THREE.MathUtils.lerp(gunRecoil, 0, Math.min(1, dt * 15));
+          gun.position.x = THREE.MathUtils.lerp(gun.position.x, GUN_BASE_POS.x + bobX, Math.min(1, dt * 12));
+          gun.position.y = THREE.MathUtils.lerp(gun.position.y, GUN_BASE_POS.y + bobY + (isReloading ? -0.1 : 0), Math.min(1, dt * 12));
+          gun.position.z = GUN_BASE_POS.z + gunRecoil;
+          gun.rotation.x = THREE.MathUtils.lerp(gun.rotation.x, isReloading ? -0.6 : gunRecoil * 1.4, Math.min(1, dt * 12));
+          gun.rotation.z = THREE.MathUtils.lerp(gun.rotation.z, isReloading ? 0.35 : 0, Math.min(1, dt * 10));
         }
-
-        playerPos.x = Math.max(-38, Math.min(38, playerPos.x));
-        playerPos.z = Math.max(-38, Math.min(38, playerPos.z));
-
-        landBob = THREE.MathUtils.lerp(landBob, 0, Math.min(1, dt * 10));
-        camera.position.set(playerPos.x, playerPos.y - landBob, playerPos.z);
-        camera.rotation.order = 'YXZ'; camera.rotation.y = yaw; camera.rotation.x = pitch;
-
-        let bobX = 0, bobY = 0;
-        if (isMoving && isGrounded) {
-          walkBobPhase += dt * (isBoosted ? 13 : 9);
-          bobX = Math.cos(walkBobPhase * 0.5) * 0.015; bobY = Math.sin(walkBobPhase) * 0.015;
-        }
-        gunRecoil = THREE.MathUtils.lerp(gunRecoil, 0, Math.min(1, dt * 15));
-        gun.position.x = THREE.MathUtils.lerp(gun.position.x, GUN_BASE_POS.x + bobX, Math.min(1, dt * 12));
-        gun.position.y = THREE.MathUtils.lerp(gun.position.y, GUN_BASE_POS.y + bobY + (isReloading ? -0.1 : 0), Math.min(1, dt * 12));
-        gun.position.z = GUN_BASE_POS.z + gunRecoil;
-        gun.rotation.x = THREE.MathUtils.lerp(gun.rotation.x, isReloading ? -0.6 : gunRecoil * 1.4, Math.min(1, dt * 12));
-        gun.rotation.z = THREE.MathUtils.lerp(gun.rotation.z, isReloading ? 0.35 : 0, Math.min(1, dt * 10));
 
         if (gameMode === 'range') {
           for (const t of targets) {
@@ -2343,7 +2343,7 @@
             animateCharacterLimbs(rp.mesh, rp.prevPos, dt);
           }
           if (now - lastSync > 40) {
-            sendNet({ type: 'state', x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, hp, name: myNickname });
+            sendNet({ type: 'state', x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, hp: isSpectating ? 0 : hp, name: myNickname });
             lastSync = now;
           }
         }
