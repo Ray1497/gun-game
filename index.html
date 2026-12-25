@@ -157,7 +157,6 @@
       pointer-events: none; opacity: 0; transition: opacity 0.15s;
     }
 
-    /* 手機版頂部快捷列 */
     #pauseActions {
       position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
       display: none; gap: 8px; z-index: 20; pointer-events: auto; align-items: center;
@@ -175,7 +174,6 @@
     }
     #hudSettingsBtn:hover, #fullscreenBtn:hover { background: rgba(0, 255, 255, 0.2); }
 
-    /* 電腦版按 ESC 的置中暫停選單 */
     #pauseOverlay {
       display: none; position: fixed; inset: 0; z-index: 25;
       background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(4px);
@@ -249,7 +247,6 @@
     #mobCycle { bottom: 124px; right: 112px; width: 56px; height: 56px; font-size: 13px; background: rgba(255, 159, 67, 0.65); border-color: #ff9f43; }
     #mobScope { bottom: 190px; right: 40px; width: 56px; height: 56px; font-size: 13px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; display: none; }
 
-    /* 手機橫屏（矮螢幕）專屬排版：防止開始介面被切掉點不到 */
     @media (max-height: 560px) and (orientation: landscape) {
       #ui { overflow-y: auto; padding: 8px 0; justify-content: flex-start; }
       #ui .panel {
@@ -303,6 +300,7 @@
         <button id="rangeBtn" type="button" style="background:#ff9f43; width:240px;">🎯 靶場挑戰 (限時 60 秒)</button>
       </div>
       <div id="statusMsg">尚未連線</div>
+      <div id="lobbyPlayerList" style="display:none; margin-top:6px; font-size:12px; color:#0ff;"></div>
       <button id="enterHostBtn" type="button">立即進入遊戲</button>
       <div id="leaderboardPanel">
         <div class="lb-title">🏆 靶場最高分排行榜 Top 10</div>
@@ -352,6 +350,9 @@
     <div id="lowHpVignette"></div>
     <div id="hitFlash"></div>
     <div id="toast"></div>
+    <div id="spectateBanner" style="display:none; position:absolute; top:14%; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.72); border:1px solid #ff5252; color:#fff; padding:8px 18px; border-radius:8px; font-size:15px; font-weight:bold; z-index:18;">
+      觀戰中：<span id="spectateTarget" style="color:#ffeb3b;">對手</span>（<span id="respawnTimer">2.2</span>s 後重生）
+    </div>
     <div id="timerBox">60s</div>
     <div id="scopeOverlay"></div>
     <div id="crosshair"></div>
@@ -387,14 +388,12 @@
       <div id="mobScope" class="mob-btn">開鏡</div>
     </div>
 
-    <!-- 手機版快捷按鈕 -->
     <div id="pauseActions">
       <button id="fullscreenBtn" type="button">⛶ 全螢幕</button>
       <button id="hudSettingsBtn" type="button">⚙ 設定</button>
       <button id="exitBtn" type="button">退出</button>
     </div>
 
-    <!-- 電腦版 ESC 暫停選單 -->
     <div id="pauseOverlay">
       <div class="panel">
         <h2 style="margin:0 0 8px 0; color:#0ff;">⏸ 遊戲暫停</h2>
@@ -413,7 +412,6 @@
     const ENEMY_COLORS = [0xff3f34, 0xff9f43, 0xa55eea, 0x2ecc71, 0xf1c40f];
     const ENEMY_CSS = ['#ff3f34', '#ff9f43', '#a55eea', '#2ecc71', '#f1c40f'];
 
-    // ========= 安全讀取/寫入 localStorage =========
     function safeGet(key, fallback) {
       try { const v = localStorage.getItem(key); return v !== null ? v : fallback; } catch (e) { return fallback; }
     }
@@ -421,7 +419,6 @@
       try { localStorage.setItem(key, val); } catch (e) {}
     }
 
-    // ========= 遊戲設定與本地記憶 =========
     let sensitivity = parseFloat(safeGet('fps_sensitivity', '1.0')) || 1.0;
     let masterVolume = parseFloat(safeGet('fps_volume', '1.0'));
     if (isNaN(masterVolume)) masterVolume = 1.0;
@@ -482,7 +479,7 @@
     document.getElementById('fullscreenBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
     document.getElementById('pauseFullscreenBtn').addEventListener('click', toggleFullscreen);
 
-    // ========= 1. 基礎 Three.js 場景 =========
+    // ========= 1. Three.js 場景 =========
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x090d16);
     scene.fog = new THREE.Fog(0x090d16, 12, 68);
@@ -520,14 +517,10 @@
     overheadRing.position.y = 9.5;
     scene.add(overheadRing);
 
-    // ========= 3D 地圖管理、斜坡、跳墊與白天造景 =========
+    // ========= 雙地圖與造景 =========
     const mapGroup = new THREE.Group();
     scene.add(mapGroup);
-
-    const obstacles = [];
-    const colliders = [];
-    const ramps = [];
-    const jumpPads = [];
+    const obstacles = [], colliders = [], ramps = [], jumpPads = [];
     let currentMapId = 'arena';
 
     function clearMap() {
@@ -848,7 +841,7 @@
     let speedBoostUntil = 0;
     const speedBadgeEl = document.getElementById('speedBadge');
 
-    // ========= 粒子火花 =========
+    // ========= 粒子火花 & 彈孔殘留 =========
     const sparks = [];
     const sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
     function spawnSparks(pos, color = 0x00ffff, count = 8) {
@@ -862,7 +855,28 @@
       }
     }
 
-    // ========= 武器差異化音效 =========
+    const bulletMarks = [];
+    const markGeo = new THREE.CircleGeometry(0.11, 10);
+    const markMatBase = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+
+    function spawnBulletMark(hit) {
+      if (!hit || !hit.face || !hit.object) return;
+      if (hit.object.userData && hit.object.userData.ownerId) return;
+      const mat = markMatBase.clone();
+      const mesh = new THREE.Mesh(markGeo, mat);
+      mesh.position.copy(hit.point);
+      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      mesh.position.addScaledVector(normal, 0.015);
+      mesh.lookAt(mesh.position.clone().add(normal));
+      scene.add(mesh);
+      bulletMarks.push({ mesh, life: 4.0, maxLife: 4.0 });
+      if (bulletMarks.length > 40) {
+        const old = bulletMarks.shift();
+        scene.remove(old.mesh);
+      }
+    }
+
+    // ========= 音效 =========
     let audioCtx = null;
     function getAudioCtx() {
       if (!audioCtx) {
@@ -959,6 +973,20 @@
       hmTimer = setTimeout(() => hitmarkerEl.classList.remove('show', 'headshot'), 150);
     }
 
+    // ========= 連殺播報 =========
+    let killStreak = 0, lastKillAt = 0;
+    function registerKillStreak() {
+      const now = performance.now();
+      killStreak = (now - lastKillAt < 6500) ? killStreak + 1 : 1;
+      lastKillAt = now;
+      const labels = { 2: '🔥 雙殺！', 3: '⚡ 三殺！', 4: '💥 四殺！' };
+      if (killStreak >= 2) {
+        const text = labels[killStreak] || `👑 大殺特殺 x${killStreak}！`;
+        showToast(text, '#ffeb3b', 1600);
+        playTone(440 + killStreak * 90, 880 + killStreak * 110, 0.25, 'triangle', 0.16);
+      }
+    }
+
     // ========= Firebase 排行榜 =========
     const FIREBASE_URL = 'https://gun-game-ff6a6-default-rtdb.firebaseio.com';
     let myNickname = '匿名特工';
@@ -995,13 +1023,37 @@
     }
     loadLeaderboard();
 
-    // ========= 2. 玩家狀態 =========
+    // ========= 2. 玩家狀態 & 落地緩衝 & 觀戰 =========
     let hp = 100, score = 0, yaw = 0, pitch = 0, vy = 0, isGrounded = true;
+    let wasGrounded = true, prevVy = 0, landBob = 0;
     const playerPos = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 20);
     const keys = {};
     let isPlaying = false, isFiring = false, matchEnded = false;
+    let isSpectating = false, spectateEndAt = 0, spectateTargetId = null;
     let crosshairSpread = 1.0, walkBobPhase = 0;
     let gameMode = 'lobby';
+
+    const spectateBanner = document.getElementById('spectateBanner');
+    const spectateTargetEl = document.getElementById('spectateTarget');
+    const respawnTimerEl = document.getElementById('respawnTimer');
+
+    function startSpectate(killerId, killerName) {
+      isSpectating = true; isFiring = false; setScope(false);
+      spectateTargetId = killerId;
+      spectateEndAt = performance.now() + 2200;
+      spectateTargetEl.textContent = killerName || '對手';
+      spectateBanner.style.display = 'block';
+      sfx.ko();
+    }
+
+    function finishRespawn() {
+      isSpectating = false;
+      spectateBanner.style.display = 'none';
+      hp = 100; updateHpUI();
+      const sp = findSafeSpawn();
+      playerPos.set(sp.x, PLAYER_EYE_HEIGHT, sp.z);
+      showToast('已重新進場！', '#00ffff', 900);
+    }
 
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth <= 1024);
     const mobileControls = document.getElementById('mobileControls');
@@ -1023,7 +1075,7 @@
       if (hp > 60) hpBarFill.style.background = 'linear-gradient(90deg, #00e676, #69f0ae)';
       else if (hp > 30) hpBarFill.style.background = 'linear-gradient(90deg, #ffca28, #ffeb3b)';
       else hpBarFill.style.background = 'linear-gradient(90deg, #ff1744, #ff5252)';
-      lowHpVignette.classList.toggle('active', hp <= 35 && isPlaying && gameMode !== 'range');
+      lowHpVignette.classList.toggle('active', hp <= 35 && isPlaying && gameMode !== 'range' && !isSpectating);
     }
 
     function updateScoreboard() {
@@ -1057,7 +1109,8 @@
       }
       if (!winName) return;
 
-      matchEnded = true; isPlaying = false; isFiring = false;
+      matchEnded = true; isPlaying = false; isFiring = false; isSpectating = false;
+      spectateBanner.style.display = 'none';
       setScope(false); lowHpVignette.classList.remove('active');
       pauseOverlay.style.display = 'none';
       if (document.pointerLockElement) document.exitPointerLock();
@@ -1071,7 +1124,9 @@
     }
 
     function resetMatchState() {
-      matchEnded = false; matchOverModal.style.display = 'none'; pauseOverlay.style.display = 'none';
+      matchEnded = false; isSpectating = false; killStreak = 0;
+      spectateBanner.style.display = 'none';
+      matchOverModal.style.display = 'none'; pauseOverlay.style.display = 'none';
       score = 0; hp = 100; killFeedEl.innerHTML = '';
       weaponAmmo.rifle = 20; weaponAmmo.shotgun = 6; weaponAmmo.sniper = 5;
       updateAmmoUI(); updateHpUI();
@@ -1266,7 +1321,7 @@
     const scopeOverlay = document.getElementById('scopeOverlay');
 
     function setScope(on) {
-      isScoped = (currentWeapon === 'sniper') && on && isPlaying;
+      isScoped = (currentWeapon === 'sniper') && on && isPlaying && !isSpectating;
       camera.fov = isScoped ? 28 : 75;
       camera.updateProjectionMatrix();
       scopeOverlay.style.display = isScoped ? 'block' : 'none';
@@ -1280,7 +1335,7 @@
     }
 
     function switchWeapon(type) {
-      if (!WEAPONS[type] || isReloading) return;
+      if (!WEAPONS[type] || isReloading || isSpectating) return;
       currentWeapon = type; setScope(false);
       sniperBarrelExt.visible = (type === 'sniper');
       sniperScope.visible = (type === 'sniper');
@@ -1298,7 +1353,7 @@
 
     function reload() {
       const w = WEAPONS[currentWeapon];
-      if (isReloading || weaponAmmo[currentWeapon] === w.maxAmmo) return;
+      if (isReloading || isSpectating || weaponAmmo[currentWeapon] === w.maxAmmo) return;
       setScope(false); isReloading = true; sfx.reload();
       reloadTipEl.textContent = '(換彈中...)';
       setTimeout(() => {
@@ -1309,7 +1364,8 @@
 
     function startGame() {
       myNickname = getCleanNickname();
-      hp = 100; matchEnded = false; killFeedEl.innerHTML = '';
+      hp = 100; matchEnded = false; isSpectating = false; killStreak = 0; killFeedEl.innerHTML = '';
+      spectateBanner.style.display = 'none';
       enterHostBtn.style.display = 'none'; pauseOverlay.style.display = 'none';
       updateHpUI(); updateAmmoUI(); updateScoreboard();
       document.getElementById('ui').style.display = 'none';
@@ -1330,23 +1386,23 @@
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     renderer.domElement.addEventListener('mousedown', (e) => {
       if (isMobile || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex' || pauseOverlay.style.display === 'flex') return;
-      if (e.button === 2 && isPlaying && currentWeapon === 'sniper') setScope(!isScoped);
+      if (e.button === 2 && isPlaying && currentWeapon === 'sniper' && !isSpectating) setScope(!isScoped);
       else if (e.button === 0 && isPlaying) {
         if (document.pointerLockElement !== renderer.domElement) {
           try { renderer.domElement.requestPointerLock(); } catch (e) {}
-        } else { isFiring = true; shoot(); }
+        } else if (!isSpectating) { isFiring = true; shoot(); }
       }
     });
     window.addEventListener('mouseup', (e) => { if (e.button === 0) isFiring = false; });
     document.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement !== renderer.domElement) return;
+      if (document.pointerLockElement !== renderer.domElement || isSpectating) return;
       const z = isScoped ? 0.35 : 1.0;
       yaw -= e.movementX * 0.0025 * sensitivity * z;
       pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch - e.movementY * 0.0025 * sensitivity * z));
     });
     window.addEventListener('keydown', (e) => {
       keys[e.code] = true;
-      if (e.code === 'Space' && isGrounded && isPlaying) { vy = 7.5; isGrounded = false; }
+      if (e.code === 'Space' && isGrounded && isPlaying && !isSpectating) { vy = 7.5; isGrounded = false; }
       if (e.code === 'KeyR' && isPlaying) reload();
       if (isPlaying && e.code === 'Digit1') switchWeapon('rifle');
       if (isPlaying && e.code === 'Digit2') switchWeapon('shotgun');
@@ -1432,7 +1488,7 @@
       if ((gameMode !== 'bot1v1' && gameMode !== 'botffa') || !isPlaying || matchEnded) return;
       for (const bot of bots) {
         const pos = bot.mesh.position;
-        let target = { kind: 'player', pos: playerPos, dist: Math.hypot(playerPos.x - pos.x, playerPos.z - pos.z) };
+        let target = { kind: 'player', pos: playerPos, dist: isSpectating ? 999 : Math.hypot(playerPos.x - pos.x, playerPos.z - pos.z) };
         if (gameMode === 'botffa') {
           for (const other of bots) {
             if (other === bot) continue;
@@ -1490,7 +1546,7 @@
         animateCharacterLimbs(bot.mesh, bot.prevPos, dt);
 
         bot.shootCd -= dt;
-        if (bot.shootCd <= 0 && dist < 38) {
+        if (bot.shootCd <= 0 && dist < 38 && !targetHeal) {
           const origin = new THREE.Vector3(pos.x, pos.y + 1.35, pos.z);
           const aimPos = target.kind === 'player' ? playerPos : new THREE.Vector3(target.pos.x, target.pos.y + 1.35, target.pos.z);
           const dir = aimPos.clone().sub(origin).normalize();
@@ -1513,15 +1569,15 @@
             }
 
             if (totalDmg > 0) {
-              if (target.kind === 'player') {
+              if (target.kind === 'player' && !isSpectating) {
                 sfx.hurt(); flashHit(); hp -= totalDmg;
                 if (hp <= 0) {
                   bot.score += 1; updateScoreboard();
                   addKillFeed(bot.name, myNickname, bot.weapon, false, false);
                   if (bot.score >= WIN_SCORE) checkMatchWinner(bot.name);
-                  else respawn();
+                  else startSpectate(bot.id, bot.name);
                 } else updateHpUI();
-              } else {
+              } else if (target.kind === 'bot') {
                 const other = target.ref;
                 other.hp -= totalDmg;
                 updateNameplate(other.mesh.userData.nameplate, other.hp);
@@ -1541,11 +1597,20 @@
     document.getElementById('botBtn').addEventListener('click', () => startBotMode(1));
     document.getElementById('ffaBotBtn').addEventListener('click', () => startBotMode(3));
 
-    // ========= 多人連線 =========
+    // ========= 多人連線 & 房內玩家名單 =========
     let peer = null, isHost = false, hostConn = null;
     const clientConns = new Map(), remotePlayers = new Map();
+    const lobbyPlayers = new Map();
     const ROOM_PREFIX = 'neonfps-';
     let myPeerId = '';
+
+    function renderLobbyPlayers() {
+      const el = document.getElementById('lobbyPlayerList');
+      if (!el || !isHost) return;
+      const names = [myNickname + ' (房主)', ...Array.from(lobbyPlayers.values())];
+      el.style.display = 'block';
+      el.textContent = `房內玩家 (${names.length})：${names.join('、')}`;
+    }
 
     function getOrCreateRemotePlayer(id, name = '玩家') {
       if (remotePlayers.has(id)) {
@@ -1593,11 +1658,15 @@
         rp.targetYaw = data.yaw;
         rp.hp = data.hp ?? 100;
         updateNameplate(rp.mesh.userData.nameplate, rp.hp);
+        if (isHost && data.name && lobbyPlayers.get(from) !== data.name) {
+          lobbyPlayers.set(from, data.name);
+          renderLobbyPlayers();
+        }
       } else if (data.type === 'shoot') {
         spawnLaser(new THREE.Vector3().fromArray(data.start), new THREE.Vector3().fromArray(data.end), 0xff3f34);
         spawnSparks(new THREE.Vector3().fromArray(data.end), 0xff3f34, 6);
         playRemoteShootSfx(data.start, data.weapon || 'rifle');
-        if (data.targetId === myPeerId && data.damage > 0 && !matchEnded) {
+        if (data.targetId === myPeerId && data.damage > 0 && !matchEnded && !isSpectating) {
           sfx.hurt(); flashHit(); hp -= data.damage;
           if (hp <= 0) {
             const killerName = data.shooter || '對手', wType = data.weapon || 'rifle';
@@ -1607,13 +1676,15 @@
             updateScoreboard();
             sendNet({ type: 'kill', killerId: from, killer: killerName, victim: myNickname, weapon: wType, headshot: !!data.headshot });
             if (killerRp && killerRp.score >= WIN_SCORE) checkMatchWinner(killerName);
-            else respawn();
+            else startSpectate(from, killerName);
           } else updateHpUI();
         }
       } else if (data.type === 'kill') {
         const isMyKill = (data.killerId === myPeerId);
-        if (isMyKill) { score += 1; sfx.hit(); showToast(`淘汰 ${data.victim}！ +1 分`, '#00ffcc', 1200); }
-        else { const rp = remotePlayers.get(data.killerId); if (rp) rp.score += 1; }
+        if (isMyKill) {
+          score += 1; sfx.hit(); registerKillStreak();
+          showToast(`淘汰 ${data.victim}！ +1 分`, '#00ffcc', 1200);
+        } else { const rp = remotePlayers.get(data.killerId); if (rp) rp.score += 1; }
         updateScoreboard();
         addKillFeed(data.killer, data.victim, data.weapon || 'rifle', !!data.headshot, isMyKill);
         checkMatchWinner();
@@ -1633,6 +1704,8 @@
         resetMatchState();
       } else if (data.type === 'leave') {
         removeRemotePlayer(from);
+        lobbyPlayers.delete(from);
+        renderLobbyPlayers();
       }
     }
 
@@ -1650,17 +1723,26 @@
         timerBoxEl.style.display = 'none';
         document.getElementById('scoreboard').style.display = 'block';
         document.getElementById('roomInfo').style.display = 'block';
+        renderLobbyPlayers();
       });
       peer.on('error', () => { statusMsg.textContent = '房號重複或連線錯誤，請再試一次！'; });
       peer.on('connection', (conn) => {
         conn.on('open', () => {
           clientConns.set(conn.peer, conn);
+          lobbyPlayers.set(conn.peer, '新玩家');
+          renderLobbyPlayers();
           conn.send({ type: 'map', mapId: currentMapId, from: myPeerId });
           if (isPlaying) showToast('有新玩家加入混戰！', '#00ffcc', 1200);
           else statusMsg.innerHTML = `混戰房號：<b style="font-size:22px; color:#0ff;">${shortCode}</b><br>目前已有 <b style="color:#00e676;">${clientConns.size}</b> 位朋友連線！`;
         });
         conn.on('data', (data) => handleNetData(data));
-        conn.on('close', () => { clientConns.delete(conn.peer); removeRemotePlayer(conn.peer); sendNet({ type: 'leave', from: conn.peer }); });
+        conn.on('close', () => {
+          clientConns.delete(conn.peer);
+          lobbyPlayers.delete(conn.peer);
+          renderLobbyPlayers();
+          removeRemotePlayer(conn.peer);
+          sendNet({ type: 'leave', from: conn.peer });
+        });
       });
     });
 
@@ -1676,7 +1758,7 @@
         hostConn = peer.connect(ROOM_PREFIX + shortCode);
         hostConn.on('open', () => {
           gameMode = 'mp';
-          mapSelect.disabled = true; // 非房主鎖定地圖選單
+          mapSelect.disabled = true;
           document.getElementById('myId').textContent = `${shortCode} (混戰)`;
           timerBoxEl.style.display = 'none';
           document.getElementById('scoreboard').style.display = 'block';
@@ -1766,6 +1848,7 @@
     }
 
     function shoot() {
+      if (isSpectating) return;
       const w = WEAPONS[currentWeapon];
       const now = performance.now();
       if (isReloading || now - lastShotAt < w.cooldown) return;
@@ -1804,6 +1887,7 @@
         let hitTarget = false, isHeadshot = false, sparkColor = w.color;
 
         if (hits.length > 0) {
+          spawnBulletMark(hits[0]);
           end = hits[0].point;
           const hitObj = hits[0].object;
           let obj = hitObj;
@@ -1851,6 +1935,7 @@
           if (bot.hp <= 0) {
             score += 1; updateScoreboard();
             addKillFeed(myNickname, bot.name, currentWeapon, anyHead, true);
+            registerKillStreak();
             showToast(`淘汰 ${bot.name}！ +1 分`, '#00ffcc', 1100);
             if (score >= WIN_SCORE) checkMatchWinner(myNickname);
             else respawnBotEntity(bot);
@@ -1871,22 +1956,17 @@
       }
     }
 
-    function respawn() {
-      hp = 100; updateHpUI();
-      const sp = findSafeSpawn();
-      playerPos.set(sp.x, PLAYER_EYE_HEIGHT, sp.z);
-      sfx.ko();
-      showToast('你已被淘汰！重新進場', '#ff5252', 1500);
-    }
-
     function exitToLobby() {
       if (gameMode === 'mp') sendNet({ type: 'leave' });
-      isPlaying = false; gameMode = 'lobby'; isFiring = false; matchEnded = false;
+      isPlaying = false; gameMode = 'lobby'; isFiring = false; matchEnded = false; isSpectating = false;
+      spectateBanner.style.display = 'none';
       setScope(false); mobMoveX = 0; mobMoveY = 0; speedBoostUntil = 0;
       speedBadgeEl.style.display = 'none'; lowHpVignette.classList.remove('active');
       matchOverModal.style.display = 'none'; pauseOverlay.style.display = 'none';
       killFeedEl.innerHTML = ''; enterHostBtn.style.display = 'none';
-      mapSelect.disabled = false; // 解鎖地圖選單
+      mapSelect.disabled = false;
+      document.getElementById('lobbyPlayerList').style.display = 'none';
+      lobbyPlayers.clear();
       clearInterval(rangeTimerInterval); clearTargets(); clearBots(); clearRemotePlayers();
       if (hostConn) { hostConn.close(); hostConn = null; }
       for (const c of clientConns.values()) c.close();
@@ -1932,7 +2012,7 @@
       for (const t of e.changedTouches) { if (t.clientX > window.innerWidth * 0.35 && lookTouchId === null) { lookTouchId = t.identifier; lastLookX = t.clientX; lastLookY = t.clientY; } }
     }, { passive: false });
     renderer.domElement.addEventListener('touchmove', (e) => {
-      if (!isPlaying || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex') return;
+      if (!isPlaying || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex' || isSpectating) return;
       e.preventDefault();
       for (const t of e.changedTouches) {
         if (t.identifier === lookTouchId) {
@@ -1947,13 +2027,13 @@
     renderer.domElement.addEventListener('touchend', resetLook); renderer.domElement.addEventListener('touchcancel', resetLook);
 
     const mobShootBtn = document.getElementById('mobShoot');
-    mobShootBtn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (isPlaying) { isFiring = true; shoot(); } }, { passive: false });
+    mobShootBtn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (isPlaying && !isSpectating) { isFiring = true; shoot(); } }, { passive: false });
     mobShootBtn.addEventListener('touchend', (e) => { e.stopPropagation(); isFiring = false; });
     mobShootBtn.addEventListener('touchcancel', () => { isFiring = false; });
-    document.getElementById('mobJump').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (isPlaying && isGrounded) { vy = 7.5; isGrounded = false; } }, { passive: false });
+    document.getElementById('mobJump').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (isPlaying && isGrounded && !isSpectating) { vy = 7.5; isGrounded = false; } }, { passive: false });
     document.getElementById('mobReload').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (isPlaying) reload(); }, { passive: false });
     document.getElementById('mobCycle').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (isPlaying) switchWeapon(WEAPON_ORDER[(WEAPON_ORDER.indexOf(currentWeapon) + 1) % WEAPON_ORDER.length]); }, { passive: false });
-    document.getElementById('mobScope').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (isPlaying && currentWeapon === 'sniper') setScope(!isScoped); }, { passive: false });
+    document.getElementById('mobScope').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); if (isPlaying && currentWeapon === 'sniper' && !isSpectating) setScope(!isScoped); }, { passive: false });
 
     // ========= 雷達 =========
     const radarCanvas = document.getElementById('radarCanvas');
@@ -2033,11 +2113,18 @@
         s.mesh.material.opacity = Math.max(0, s.life / s.maxLife);
       }
 
+      for (let i = bulletMarks.length - 1; i >= 0; i--) {
+        const m = bulletMarks[i];
+        m.life -= dt;
+        if (m.life <= 0) { scene.remove(m.mesh); bulletMarks.splice(i, 1); continue; }
+        m.mesh.material.opacity = Math.min(0.85, (m.life / m.maxLife) * 1.2);
+      }
+
       for (const p of pickups) {
         if (!p.active) { if (now >= p.respawnAt) { p.active = true; p.mesh.visible = true; } continue; }
         p.mesh.rotation.y += dt * 1.8;
         p.mesh.position.y = 1.0 + Math.sin(now * 0.003 + p.id) * 0.22;
-        if (isPlaying && Math.hypot(playerPos.x - p.x, playerPos.z - p.z) < 1.5 && Math.abs(playerPos.y - PLAYER_EYE_HEIGHT) < 1.5) {
+        if (isPlaying && !isSpectating && Math.hypot(playerPos.x - p.x, playerPos.z - p.z) < 1.5 && Math.abs(playerPos.y - PLAYER_EYE_HEIGHT) < 1.5) {
           if (p.type === 'heal' && hp < 100) {
             p.active = false; p.mesh.visible = false; p.respawnAt = now + 12000;
             hp = Math.min(100, hp + 30); updateHpUI();
@@ -2053,6 +2140,27 @@
       }
 
       if (isPlaying) {
+        if (isSpectating) {
+          const leftMs = spectateEndAt - now;
+          if (leftMs <= 0) {
+            finishRespawn();
+          } else {
+            respawnTimerEl.textContent = (leftMs / 1000).toFixed(1);
+            const bot = bots.find(b => b.id === spectateTargetId);
+            const rp = remotePlayers.get(spectateTargetId);
+            const targetObj = bot ? bot.mesh : (rp ? rp.mesh : null);
+            if (targetObj) {
+              const lookPos = targetObj.position.clone().add(new THREE.Vector3(0, 1.4, 0));
+              const camOffset = new THREE.Vector3(0, 2.2, 4.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), targetObj.rotation.y);
+              camera.position.copy(targetObj.position).add(camOffset);
+              camera.lookAt(lookPos);
+            }
+            if (gameMode === 'bot1v1' || gameMode === 'botffa') updateBotsAI(dt);
+            renderer.render(scene, camera);
+            return;
+          }
+        }
+
         if (isFiring && WEAPONS[currentWeapon].auto) shoot();
         crosshairSpread = THREE.MathUtils.lerp(crosshairSpread, 1.0, Math.min(1, dt * 10));
         crosshairEl.style.transform = `translate(-50%, -50%) scale(${crosshairSpread.toFixed(2)})`;
@@ -2076,15 +2184,20 @@
         resolveCollisions(playerPos, footY);
 
         const groundY = getGroundHeight(playerPos.x, playerPos.z, footY);
+        prevVy = vy;
         vy -= 18 * dt;
         playerPos.y += vy * dt;
 
         if (playerPos.y <= groundY + PLAYER_EYE_HEIGHT) {
+          if (!wasGrounded && prevVy < -5.5) {
+            landBob = Math.min(0.32, Math.abs(prevVy) * 0.016);
+          }
           playerPos.y = groundY + PLAYER_EYE_HEIGHT;
           vy = 0; isGrounded = true;
         } else {
           isGrounded = false;
         }
+        wasGrounded = isGrounded;
 
         for (const jp of jumpPads) {
           jp.ring.position.y = 0.22 + Math.sin(now * 0.008) * 0.14;
@@ -2102,7 +2215,8 @@
         playerPos.x = Math.max(-38, Math.min(38, playerPos.x));
         playerPos.z = Math.max(-38, Math.min(38, playerPos.z));
 
-        camera.position.copy(playerPos);
+        landBob = THREE.MathUtils.lerp(landBob, 0, Math.min(1, dt * 10));
+        camera.position.set(playerPos.x, playerPos.y - landBob, playerPos.z);
         camera.rotation.order = 'YXZ'; camera.rotation.y = yaw; camera.rotation.x = pitch;
 
         let bobX = 0, bobY = 0;
