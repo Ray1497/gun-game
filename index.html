@@ -247,78 +247,28 @@
     #mobCycle { bottom: 124px; right: 112px; width: 56px; height: 56px; font-size: 13px; background: rgba(255, 159, 67, 0.65); border-color: #ff9f43; }
     #mobScope { bottom: 190px; right: 40px; width: 56px; height: 56px; font-size: 13px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; display: none; }
 
-    /* 手機橫屏（矮螢幕）專屬左右雙欄排版：不用上下滑動 */
     @media (max-height: 560px) and (orientation: landscape) {
-      #ui {
-        overflow: hidden;
-        padding: 0;
-        justify-content: center;
-      }
+      #ui { overflow: hidden; padding: 0; justify-content: center; }
       #ui .panel {
-        display: flex;
-        flex-direction: row;
-        align-items: stretch;
-        gap: 14px;
-        width: 94vw;
-        max-width: 760px;
-        max-height: 92dvh;
-        padding: 12px 16px;
-        box-sizing: border-box;
-        text-align: center;
+        display: flex; flex-direction: row; align-items: stretch; gap: 14px;
+        width: 94vw; max-width: 760px; max-height: 92dvh; padding: 12px 16px;
+        box-sizing: border-box; text-align: center;
       }
-      .lobby-left {
-        flex: 1.35;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        min-width: 0;
-      }
+      .lobby-left { flex: 1.35; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
       .lobby-right {
-        flex: 0.9;
-        display: flex;
-        flex-direction: column;
-        justify-content: flex-start;
-        border-left: 1px solid rgba(0, 255, 255, 0.22);
-        padding-left: 14px;
-        min-width: 0;
+        flex: 0.9; display: flex; flex-direction: column; justify-content: flex-start;
+        border-left: 1px solid rgba(0, 255, 255, 0.22); padding-left: 14px; min-width: 0;
       }
-      #ui .panel h2 {
-        font-size: 16px;
-        margin: 0 0 4px 0;
-      }
-      #ui .lobby-hint {
-        display: none;
-      }
-      #ui input, #ui button, #ui select {
-        padding: 6px 10px;
-        margin: 2px 2px;
-        font-size: 12px;
-      }
-      #nicknameInput, #mapSelect, #rangeBtn {
-        width: 92% !important;
-        max-width: 260px;
-        box-sizing: border-box;
-      }
-      #joinId {
-        width: 115px !important;
-      }
-      #statusMsg {
-        margin-top: 2px;
-        font-size: 12px;
-        line-height: 1.35;
-      }
-      #enterHostBtn {
-        width: 100% !important;
-        margin: 6px 0 0 0;
-      }
+      #ui .panel h2 { font-size: 16px; margin: 0 0 4px 0; }
+      #ui .lobby-hint { display: none; }
+      #ui input, #ui button, #ui select { padding: 6px 10px; margin: 2px 2px; font-size: 12px; }
+      #nicknameInput, #mapSelect, #rangeBtn { width: 92% !important; max-width: 260px; box-sizing: border-box; }
+      #joinId { width: 115px !important; }
+      #statusMsg { margin-top: 2px; font-size: 12px; line-height: 1.35; }
+      #enterHostBtn { width: 100% !important; margin: 6px 0 0 0; }
       #leaderboardPanel {
-        flex: 1;
-        margin-top: 8px;
-        padding: 6px 10px;
-        max-height: none;
-        min-height: 120px;
-        overflow-y: auto;
-        font-size: 11px;
+        flex: 1; margin-top: 8px; padding: 6px 10px;
+        max-height: none; min-height: 120px; overflow-y: auto; font-size: 11px;
       }
     }
   </style>
@@ -327,7 +277,6 @@
 </head>
 <body>
 
-  <!-- 大廳 / 連線介面 -->
   <div id="ui">
     <div class="panel">
       <div class="lobby-left">
@@ -376,7 +325,6 @@
     </div>
   </div>
 
-  <!-- 設定視窗 -->
   <div id="settingsModal">
     <div class="panel" style="min-width:280px;">
       <h3 style="margin-top:0; color:#0ff;">⚙ 遊戲設定</h3>
@@ -400,7 +348,6 @@
     </div>
   </div>
 
-  <!-- 對戰結算視窗 -->
   <div id="matchOverModal">
     <div class="panel" style="min-width:280px;">
       <h2 id="matchResultTitle" style="margin-top:0; color:#ffeb3b;">對戰結束</h2>
@@ -412,7 +359,6 @@
     </div>
   </div>
 
-  <!-- 遊戲中 HUD -->
   <div id="hud">
     <div id="lowHpVignette"></div>
     <div id="hitFlash"></div>
@@ -854,9 +800,9 @@
       } else {
         applyTheme(false);
         addObstacle(80, 6, 1.5, 0, -39.5, wallMat, neonCyanMat);
-        addObstacle(80, 6, 1.5, 0, 39.5, wallMat, neonCyanMat);
+        addObstacle(80, 6, 1.5, 0, 39.5, wallMat, neonPinkMat);
         addObstacle(1.5, 6, 80, -39.5, 0, wallMat, neonPinkMat);
-        addObstacle(1.5, 6, 80, 39.5, 0, wallMat, neonPinkMat);
+        addObstacle(1.5, 6, 80, 39.5, 0, wallMat, neonCyanMat);
 
         addObstacle(3.2, 4.8, 3.2, 0, 0, pillarMat, neonPinkMat);
         addObstacle(5.0, 2.2, 1.4, 0, -7.5, wallMat, neonCyanMat);
@@ -1062,7 +1008,6 @@
       hmTimer = setTimeout(() => hitmarkerEl.classList.remove('show', 'headshot'), 150);
     }
 
-    // ========= 連殺播報 =========
     let killStreak = 0, lastKillAt = 0;
     function registerKillStreak() {
       const now = performance.now();
@@ -1076,7 +1021,6 @@
       }
     }
 
-    // ========= Firebase 排行榜 =========
     const FIREBASE_URL = 'https://gun-game-ff6a6-default-rtdb.firebaseio.com';
     let myNickname = '匿名特工';
 
@@ -1112,7 +1056,7 @@
     }
     loadLeaderboard();
 
-    // ========= 2. 玩家狀態 & 落地緩衝 & 觀戰 =========
+    // ========= 2. 玩家狀態 =========
     let hp = 100, score = 0, yaw = 0, pitch = 0, vy = 0, isGrounded = true;
     let wasGrounded = true, prevVy = 0, landBob = 0;
     const playerPos = new THREE.Vector3(0, PLAYER_EYE_HEIGHT, 20);
@@ -1121,6 +1065,7 @@
     let isSpectating = false, spectateEndAt = 0, spectateTargetId = null;
     let crosshairSpread = 1.0, walkBobPhase = 0;
     let gameMode = 'lobby';
+    let isMouseDragging = false, lastMouseX = 0, lastMouseY = 0;
 
     const spectateBanner = document.getElementById('spectateBanner');
     const spectateTargetEl = document.getElementById('spectateTarget');
@@ -1149,7 +1094,7 @@
       showToast('已重新進場！', '#00ffff', 900);
     }
 
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth <= 1024);
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     const mobileControls = document.getElementById('mobileControls');
     const pauseActions = document.getElementById('pauseActions');
     let mobMoveX = 0, mobMoveY = 0;
@@ -1231,7 +1176,9 @@
       for (const rp of remotePlayers.values()) { rp.score = 0; rp.hp = 100; rp.mesh.visible = true; }
       updateScoreboard();
       isPlaying = true;
-      if (!isMobile) { try { renderer.domElement.requestPointerLock(); } catch (e) {} }
+      if (!isMobile && renderer.domElement.requestPointerLock) {
+        try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+      }
       showToast('新對局開始！', '#00ffff', 1200);
     }
 
@@ -1276,7 +1223,6 @@
       return new THREE.Vector3(0, 0, 20);
     }
 
-    // ========= 頭頂血條與暱稱 =========
     function createNameplate(name) {
       const canvas = document.createElement('canvas');
       canvas.width = 256; canvas.height = 64;
@@ -1311,7 +1257,6 @@
       tex.needsUpdate = true;
     }
 
-    // ========= 武器與角色 =========
     function buildSciFiRifle() {
       const g = new THREE.Group();
       const bodyMat = new THREE.MeshStandardMaterial({ color: 0x262f3f, roughness: 0.4, metalness: 0.65 });
@@ -1382,7 +1327,6 @@
       prevPos.copy(mesh.position);
     }
 
-    // ========= 第一人稱武器 =========
     scene.add(camera);
     const gun = buildSciFiRifle();
     const GUN_BASE_POS = new THREE.Vector3(0.28, -0.25, -0.46);
@@ -1473,8 +1417,11 @@
         pauseActions.style.bottom = 'auto'; pauseActions.style.top = '16px';
         pauseActions.style.left = 'auto'; pauseActions.style.right = '16px';
         pauseActions.style.transform = 'none';
-      } else {
-        try { renderer.domElement.requestPointerLock(); } catch (e) {}
+      } else if (renderer.domElement.requestPointerLock) {
+        try {
+          const r = renderer.domElement.requestPointerLock();
+          if (r && r.catch) r.catch(() => {});
+        } catch (e) {}
       }
     }
 
@@ -1482,20 +1429,48 @@
 
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     renderer.domElement.addEventListener('mousedown', (e) => {
-      if (isMobile || settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex' || pauseOverlay.style.display === 'flex') return;
-      if (e.button === 2 && isPlaying && currentWeapon === 'sniper' && !isSpectating) setScope(!isScoped);
-      else if (e.button === 0 && isPlaying) {
+      if (settingsModal.style.display === 'flex' || matchOverModal.style.display === 'flex' || pauseOverlay.style.display === 'flex') return;
+      if (e.button === 2 && isPlaying && currentWeapon === 'sniper' && !isSpectating) {
+        setScope(!isScoped);
+      } else if (e.button === 0 && isPlaying) {
+        isMouseDragging = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
         if (document.pointerLockElement !== renderer.domElement) {
-          try { renderer.domElement.requestPointerLock(); } catch (e) {}
-        } else if (!isSpectating) { isFiring = true; shoot(); }
+          if (renderer.domElement.requestPointerLock) {
+            try {
+              const r = renderer.domElement.requestPointerLock();
+              if (r && r.catch) r.catch(() => {});
+            } catch (e) {}
+          }
+          if (!isSpectating) { isFiring = true; shoot(); }
+        } else if (!isSpectating) {
+          isFiring = true;
+          shoot();
+        }
       }
     });
-    window.addEventListener('mouseup', (e) => { if (e.button === 0) isFiring = false; });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) {
+        isFiring = false;
+        isMouseDragging = false;
+      }
+    });
     document.addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement !== renderer.domElement || isSpectating) return;
+      if (!isPlaying || isSpectating) return;
       const z = isScoped ? 0.35 : 1.0;
-      yaw -= e.movementX * 0.0025 * sensitivity * z;
-      pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch - e.movementY * 0.0025 * sensitivity * z));
+      if (document.pointerLockElement === renderer.domElement) {
+        yaw -= e.movementX * 0.0025 * sensitivity * z;
+        pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch - e.movementY * 0.0025 * sensitivity * z));
+      } else if (isMouseDragging) {
+        // 備用：若處於沙盒 iframe 無法鎖定滑鼠，按住拖曳也能轉視角
+        const dx = e.clientX - lastMouseX;
+        const dy = e.clientY - lastMouseY;
+        yaw -= dx * 0.004 * sensitivity * z;
+        pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch - dy * 0.004 * sensitivity * z));
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      }
     });
     window.addEventListener('keydown', (e) => {
       keys[e.code] = true;
@@ -1507,7 +1482,6 @@
     });
     window.addEventListener('keyup', (e) => keys[e.code] = false);
 
-    // ========= 電腦版 ESC 暫停選單 =========
     document.addEventListener('pointerlockchange', () => {
       const locked = (document.pointerLockElement === renderer.domElement);
       if (!locked) isFiring = false;
@@ -1519,8 +1493,11 @@
 
     document.getElementById('resumeBtn').addEventListener('click', () => {
       pauseOverlay.style.display = 'none';
-      if (isPlaying && !isMobile) {
-        try { renderer.domElement.requestPointerLock(); } catch (e) {}
+      if (isPlaying && !isMobile && renderer.domElement.requestPointerLock) {
+        try {
+          const r = renderer.domElement.requestPointerLock();
+          if (r && r.catch) r.catch(() => {});
+        } catch (e) {}
       }
     });
     document.getElementById('pauseSettingsBtn').addEventListener('click', () => {
@@ -1694,7 +1671,7 @@
     document.getElementById('botBtn').addEventListener('click', () => startBotMode(1));
     document.getElementById('ffaBotBtn').addEventListener('click', () => startBotMode(3));
 
-    // ========= 多人連線 & 房內玩家名單 =========
+    // ========= 多人連線 =========
     let peer = null, isHost = false, hostConn = null;
     const clientConns = new Map(), remotePlayers = new Map();
     const lobbyPlayers = new Map();
@@ -1773,13 +1750,8 @@
             if (killerRp) killerRp.score += 1;
             updateScoreboard();
             sendNet({
-              type: 'kill',
-              killerId: from,
-              killer: killerName,
-              victimId: myPeerId,
-              victim: myNickname,
-              weapon: wType,
-              headshot: !!data.headshot
+              type: 'kill', killerId: from, killer: killerName,
+              victimId: myPeerId, victim: myNickname, weapon: wType, headshot: !!data.headshot
             });
             if (killerRp && killerRp.score >= WIN_SCORE) checkMatchWinner(killerName);
             else startSpectate(from, killerName);
