@@ -354,7 +354,7 @@ function addCitySkyline() {
   }
 }
 
-// 跳過 isRampFill，不讓階梯塊干擾斜坡高度平滑計算
+// 跳過 isRampFill，並放寬斜坡上下吸附範圍至 1.2m
 function getGroundHeight(x, z, footY) {
   let maxGround = 0;
   for (const c of colliders) {
@@ -372,7 +372,7 @@ function getGroundHeight(x, z, footY) {
       else if (r.dir === '-z') t = ((r.z + r.hz) - z) / (r.hz * 2);
       t = Math.max(0, Math.min(1, t));
       const ry = r.yLow + (r.yHigh - r.yLow) * t;
-      if (footY >= ry - 0.75 && footY <= ry + 0.85 && ry > maxGround) maxGround = ry;
+      if (footY >= ry - 1.2 && footY <= ry + 1.2 && ry > maxGround) maxGround = ry;
     }
   }
   return maxGround;
@@ -720,10 +720,10 @@ function resetMatchState() {
 document.getElementById('rematchBtn').addEventListener('click', () => { if (gameMode === 'mp') sendNet({ type: 'rematch' }); resetMatchState(); });
 document.getElementById('matchExitBtn').addEventListener('click', () => { matchOverModal.style.display = 'none'; exitToLobby(); });
 
-// 判斷目前腳的位置是否已經在某個斜坡表面附近
+// 判斷目前腳的位置是否已經在某個斜坡表面附近（放寬範圍確保入口與頂端都算）
 function isOnRampSurface(x, z, footY) {
   for (const r of ramps) {
-    if (x >= r.x - r.hx - 0.25 && x <= r.x + r.hx + 0.25 && z >= r.z - r.hz - 0.25 && z <= r.z + r.hz + 0.25) {
+    if (x >= r.x - r.hx - 0.65 && x <= r.x + r.hx + 0.65 && z >= r.z - r.hz - 0.65 && z <= r.z + r.hz + 0.65) {
       let t = 0;
       if (r.dir === '+x') t = (x - (r.x - r.hx)) / (r.hx * 2);
       else if (r.dir === '-x') t = ((r.x + r.hx) - x) / (r.hx * 2);
@@ -731,7 +731,7 @@ function isOnRampSurface(x, z, footY) {
       else if (r.dir === '-z') t = ((r.z + r.hz) - z) / (r.hz * 2);
       t = Math.max(0, Math.min(1, t));
       const ry = r.yLow + (r.yHigh - r.yLow) * t;
-      if (footY >= ry - 0.75 && footY <= ry + 0.85) return true;
+      if (footY >= ry - 1.2 && footY <= ry + 1.2) return true;
     }
   }
   return false;
@@ -741,8 +741,14 @@ const PLAYER_RADIUS = 0.55;
 function resolveCollisions(pos, footY = 0) {
   const onRamp = isOnRampSurface(pos.x, pos.z, footY);
   for (const c of colliders) {
-    if (onRamp && c.isRampFill) continue; // 走在斜坡表面時，直接忽略底下的填補塊
+    if (c.isRampFill) {
+      // 只要人在斜坡表面或入口附近，完全無視所有填補塊
+      if (onRamp) continue;
+    }
     if (footY >= c.maxY - STEP_HEIGHT || footY + 1.65 <= c.minY) continue;
+    // 如果正在上斜坡，忽略高度低於腳底 + 0.9m 的平台邊緣（避免在斜坡頂端卡住）
+    if (onRamp && c.maxY <= footY + 0.9) continue;
+
     const closestX = Math.max(c.x - c.hx, Math.min(pos.x, c.x + c.hx));
     const closestZ = Math.max(c.z - c.hz, Math.min(pos.z, c.z + c.hz));
     const dx = pos.x - closestX, dz = pos.z - closestZ, distSq = dx * dx + dz * dz;
