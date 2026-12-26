@@ -1,169 +1,311 @@
-* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-html, body { width: 100%; height: 100%; overflow: hidden; background: #050811; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #fff; }
-#gameCanvas { display: block; width: 100vw; height: 100vh; }
-
-/* 準心 */
+body { margin: 0; overflow: hidden; background: #111; font-family: sans-serif; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
+#ui {
+  position: fixed; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.78); z-index: 10;
+}
+.panel {
+  background: #1e1e2e; padding: 22px 28px; border-radius: 12px;
+  box-shadow: 0 0 25px rgba(0, 255, 255, 0.25); text-align: center; min-width: 300px; max-width: 92vw;
+}
+input, button, select {
+  padding: 10px 14px; margin: 5px; border-radius: 6px; border: none; font-size: 14px;
+}
+input, select { background: #2d2d44; color: #fff; }
+select:disabled { opacity: 0.55; cursor: not-allowed; }
+input { width: 170px; }
+button { background: #00d2ff; color: #000; font-weight: bold; cursor: pointer; }
+button:hover { background: #3ae0ff; }
+#hud { position: fixed; inset: 0; pointer-events: none; display: none; }
 #crosshair {
-  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: 24px; height: 24px; pointer-events: none; z-index: 10; display: none;
+  position: absolute; top: 50%; left: 50%; width: 14px; height: 14px;
+  transform: translate(-50%, -50%) scale(1); border: 2px solid #0ff; border-radius: 50%;
+  transition: transform 0.06s ease-out;
 }
-.ch-line { position: absolute; background: rgba(0, 255, 255, 0.9); box-shadow: 0 0 4px #000; transition: transform 0.08s; }
-.ch-top { width: 2px; height: 7px; left: 11px; top: 0; }
-.ch-bottom { width: 2px; height: 7px; left: 11px; bottom: 0; }
-.ch-left { width: 7px; height: 2px; top: 11px; left: 0; }
-.ch-right { width: 7px; height: 2px; top: 11px; right: 0; }
-.ch-dot { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #ff2e63; left: 10.5px; top: 10.5px; }
-
-#hitMarker {
-  position: fixed; left: 50%; top: 50%; width: 26px; height: 26px;
-  transform: translate(-50%, -50%) rotate(45deg);
-  border: 2px solid #ff2e63; opacity: 0; pointer-events: none; z-index: 11;
-  transition: opacity 0.1s;
+#crosshair::after {
+  content: ''; position: absolute; top: 50%; left: 50%; width: 2px; height: 2px;
+  transform: translate(-50%, -50%); background: #0ff; border-radius: 50%;
 }
-#hitMarker.show { opacity: 1; }
+#hitmarker {
+  position: absolute; top: 50%; left: 50%; width: 22px; height: 22px;
+  transform: translate(-50%, -50%) scale(0.8);
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.12s ease-out, transform 0.12s ease-out;
+}
+#hitmarker::before, #hitmarker::after {
+  content: ''; position: absolute; top: 50%; left: 50%;
+  width: 20px; height: 2.5px; background: var(--hm-color, #fff);
+  border-radius: 2px; box-shadow: 0 0 6px var(--hm-color, #fff);
+}
+#hitmarker::before { transform: translate(-50%, -50%) rotate(45deg); }
+#hitmarker::after { transform: translate(-50%, -50%) rotate(-45deg); }
+#hitmarker.show { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+#hitmarker.headshot { transform: translate(-50%, -50%) scale(1.55); }
 
 #scopeOverlay {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.88);
-  display: none; align-items: center; justify-content: center; pointer-events: none; z-index: 9;
+  display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5;
+  background: radial-gradient(circle, transparent 30%, rgba(0, 0, 0, 0.96) 52%);
 }
-.scope-circle {
-  width: min(76vmin, 560px); height: min(76vmin, 560px);
-  border-radius: 50%; border: 3px solid #00ffff; position: relative;
-  background: radial-gradient(circle, transparent 62%, rgba(0,0,0,0.95) 100%);
-  box-shadow: 0 0 0 200vmax rgba(0,0,0,0.92);
+#scopeOverlay::before {
+  content: ''; position: absolute; top: 50%; left: 0; right: 0; height: 1.5px;
+  background: rgba(0, 255, 255, 0.75);
 }
-.scope-h { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(0,255,255,0.75); }
-.scope-v { position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: rgba(0,255,255,0.75); }
-
-#damageFlash {
-  position: fixed; inset: 0; pointer-events: none; z-index: 8;
-  background: radial-gradient(circle, transparent 45%, rgba(255, 46, 99, 0.55) 100%);
-  opacity: 0; transition: opacity 0.15s;
+#scopeOverlay::after {
+  content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 1.5px;
+  background: rgba(0, 255, 255, 0.75);
 }
 
-/* HUD */
-#hud { position: fixed; inset: 0; pointer-events: none; z-index: 12; }
-.hud-top-left { position: absolute; top: 14px; left: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
-.stat-pill {
-  background: rgba(10, 15, 28, 0.78); border: 1px solid rgba(0, 255, 255, 0.35);
-  border-radius: 8px; padding: 6px 12px; font-size: 13px;
+#stats {
+  position: absolute; top: 16px; left: 20px; font-size: 16px;
+  text-shadow: 0 0 6px #000; line-height: 1.5; min-width: 170px;
 }
-.stat-pill b { color: #00ffff; }
-.hud-top-right { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; pointer-events: auto; }
-.hud-btn {
-  padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.25);
-  background: rgba(15, 23, 42, 0.85); color: #fff; font-weight: bold; cursor: pointer;
+.hp-bar-wrap {
+  width: 170px; height: 12px; background: rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 6px;
+  overflow: hidden; margin: 4px 0 6px 0;
 }
-.hud-btn.danger { border-color: #ff5252; color: #ff7979; }
+#hpBarFill {
+  width: 100%; height: 100%;
+  background: linear-gradient(90deg, #00e676, #69f0ae);
+  transition: width 0.2s ease-out, background 0.25s;
+}
+#speedBadge {
+  display: none; margin-top: 4px; font-size: 13px; font-weight: bold;
+  color: #ffeb3b; text-shadow: 0 0 6px rgba(255, 235, 59, 0.7);
+}
+#lowHpVignette {
+  position: fixed; inset: 0; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 90px 28px rgba(255, 46, 99, 0.75);
+  transition: opacity 0.25s;
+}
+@keyframes pulseLowHp {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.85; }
+}
+#lowHpVignette.active { animation: pulseLowHp 1s infinite ease-in-out; }
+
+#timerBox {
+  position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+  font-size: 28px; font-weight: bold; color: #ffeb3b;
+  background: rgba(0, 0, 0, 0.55); padding: 6px 18px; border-radius: 10px;
+  border: 1px solid rgba(255, 235, 59, 0.5); display: none;
+}
+#roomInfo {
+  position: absolute; top: 16px; right: 20px; font-size: 14px;
+  background: rgba(0, 0, 0, 0.72); padding: 6px 12px; border-radius: 8px;
+  border: 1px solid rgba(0, 255, 255, 0.4); z-index: 16;
+}
+#scoreboard {
+  position: absolute; top: 60px; right: 20px; font-size: 13px;
+  background: rgba(0, 0, 0, 0.6); padding: 10px 14px; border-radius: 8px;
+  border: 1px solid rgba(0, 255, 255, 0.35); min-width: 140px; line-height: 1.65;
+}
+.sb-title { color: #0ff; font-weight: bold; border-bottom: 1px solid rgba(255,255,255,0.2); margin-bottom: 4px; padding-bottom: 2px; }
+.sb-row { display: flex; justify-content: space-between; gap: 14px; }
 
 #killFeed {
-  position: absolute; top: 60px; right: 14px; width: 260px;
-  display: flex; flex-direction: column; gap: 6px; align-items: flex-end;
+  position: absolute; top: 195px; right: 20px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+  pointer-events: none; z-index: 12;
 }
-.feed-item {
-  background: rgba(10, 15, 28, 0.82); border-right: 3px solid #00e676;
-  padding: 5px 10px; border-radius: 6px; font-size: 12px;
+.kf-item {
+  background: rgba(15, 23, 42, 0.82);
+  border-right: 3px solid #00ffff;
+  padding: 6px 12px; border-radius: 6px;
+  font-size: 13px; color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  animation: kfSlideIn 0.2s ease-out;
+  transition: opacity 0.4s ease-out;
 }
-#centerBanner {
+.kf-item.enemy-kill { border-right-color: #ff5252; }
+.kf-weapon { color: #ffeb3b; font-weight: bold; margin: 0 4px; }
+.kf-hs { color: #ff2e63; font-weight: bold; margin-left: 2px; }
+@keyframes kfSlideIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (max-width: 1024px) {
+  #roomInfo { top: 62px; right: 16px; font-size: 12px; padding: 4px 10px; }
+  #scoreboard { top: 96px; right: 16px; min-width: 110px; font-size: 11px; padding: 6px 10px; }
+  #killFeed { top: 195px; right: 16px; }
+  .kf-item { font-size: 11px; padding: 4px 8px; }
+}
+
+#statusMsg { margin-top: 10px; font-size: 14px; color: #aaa; }
+#enterHostBtn { display: none; background: #00e676; color: #000; width: 220px; margin-top: 8px; }
+#leaderboardPanel {
+  margin-top: 12px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(0, 255, 255, 0.3);
+  border-radius: 8px; padding: 10px 14px; max-height: 140px; overflow-y: auto; text-align: left; font-size: 13px;
+}
+.lb-title { color: #0ff; font-weight: bold; margin-bottom: 6px; text-align: center; }
+.lb-row { display: flex; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+#toast {
   position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
-  font-size: 20px; font-weight: bold; color: #ffeb3b;
-  text-shadow: 0 2px 10px #000; opacity: 0; transition: opacity 0.2s;
+  font-size: 24px; font-weight: bold; color: #ffeb3b;
+  text-shadow: 0 0 10px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.2s;
+  pointer-events: none; text-align: center;
+}
+#hitFlash {
+  position: fixed; inset: 0; background: rgba(255, 63, 52, 0.35);
+  pointer-events: none; opacity: 0; transition: opacity 0.15s;
 }
 
-.hud-bottom-left { position: absolute; bottom: 18px; left: 18px; width: 220px; }
-.hp-bar-wrap {
-  background: rgba(10, 15, 28, 0.82); border: 1px solid rgba(0,255,255,0.3);
+#pauseActions {
+  position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%);
+  display: none; gap: 8px; z-index: 20; pointer-events: auto; align-items: center;
+}
+#exitBtn {
+  background: rgba(255, 63, 52, 0.88); color: #fff; border: 1px solid #ff7979;
+  padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: bold;
+  cursor: pointer; margin: 0;
+}
+#exitBtn:hover { background: #ff5252; }
+#hudSettingsBtn, #fullscreenBtn {
+  background: rgba(30, 30, 46, 0.9); color: #0ff; border: 1px solid #0ff;
+  padding: 8px 14px; border-radius: 8px; font-size: 14px; font-weight: bold;
+  cursor: pointer; margin: 0;
+}
+#hudSettingsBtn:hover, #fullscreenBtn:hover { background: rgba(0, 255, 255, 0.2); }
+
+#pauseOverlay {
+  display: none; position: fixed; inset: 0; z-index: 25;
+  background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(4px);
+  align-items: center; justify-content: center; pointer-events: auto;
+}
+#pauseOverlay .panel {
+  min-width: 260px; display: flex; flex-direction: column; gap: 8px;
+}
+#pauseOverlay button { width: 100%; margin: 2px 0; }
+
+#weaponBar {
+  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px; pointer-events: auto;
+}
+.w-slot {
+  background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #aaa; padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: bold;
+  cursor: pointer; transition: all 0.15s;
+}
+.w-slot.active {
+  border-color: #00ffff; color: #00ffff;
+  background: rgba(0, 210, 255, 0.2); box-shadow: 0 0 10px rgba(0, 255, 255, 0.35);
+}
+@media (max-width: 1024px) {
+  #weaponBar { bottom: auto; top: 56px; left: 50%; }
+}
+
+#radarCanvas {
+  position: absolute; bottom: 20px; right: 20px;
+  width: 140px; height: 140px; border-radius: 50%;
+  background: rgba(9, 13, 22, 0.72);
+  border: 2px solid rgba(0, 255, 255, 0.55);
+  box-shadow: 0 0 12px rgba(0, 255, 255, 0.25);
+}
+@media (max-width: 1024px) {
+  #radarCanvas {
+    bottom: auto; right: auto; top: 128px; left: 16px;
+    width: 110px; height: 110px;
+  }
+}
+
+#settingsModal, #matchOverModal {
+  display: none; position: fixed; inset: 0; z-index: 30;
+  background: rgba(0, 0, 0, 0.75); align-items: center; justify-content: center;
+  pointer-events: auto;
+}
+.setting-row { margin: 18px 0; text-align: left; }
+.setting-label { display: flex; justify-content: space-between; font-size: 15px; margin-bottom: 6px; color: #ddd; }
+.setting-slider { width: 100%; padding: 0; margin: 0; accent-color: #0ff; cursor: pointer; }
+
+#mobileControls { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 15; }
+#joystickArea {
+  position: absolute; bottom: 28px; left: 28px; width: 120px; height: 120px;
+  background: rgba(255, 255, 255, 0.12); border: 2px solid rgba(0, 255, 255, 0.45);
+  border-radius: 50%; pointer-events: auto; touch-action: none;
+}
+#joystickKnob {
+  position: absolute; top: 50%; left: 50%; width: 48px; height: 48px;
+  transform: translate(-50%, -50%); background: rgba(0, 255, 255, 0.7);
+  border-radius: 50%; pointer-events: none;
+}
+.mob-btn {
+  position: absolute; pointer-events: auto; touch-action: none;
+  border-radius: 50%; font-weight: bold; color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid rgba(255,255,255,0.4); background: rgba(0,0,0,0.45);
+}
+#mobShoot { bottom: 36px; right: 32px; width: 76px; height: 76px; background: rgba(255, 63, 52, 0.75); font-size: 16px; }
+#mobJump { bottom: 124px; right: 40px; width: 56px; height: 56px; font-size: 13px; }
+#mobReload { bottom: 44px; right: 124px; width: 56px; height: 56px; font-size: 13px; }
+#mobCycle { bottom: 124px; right: 112px; width: 56px; height: 56px; font-size: 13px; background: rgba(255, 159, 67, 0.65); border-color: #ff9f43; }
+#mobScope { bottom: 190px; right: 40px; width: 56px; height: 56px; font-size: 13px; background: rgba(0, 210, 255, 0.55); border-color: #00ffff; display: none; }
+
+/* ===== Game Hub 雲端戰績徽章 ===== */
+#hubBadgeWidget {
+  position: fixed; top: 12px; left: 12px; z-index: 40;
+  background: rgba(15, 20, 34, 0.88);
+  border: 1px solid rgba(0, 255, 255, 0.42);
   border-radius: 10px; padding: 8px 12px;
+  font-size: 12px; color: #fff; line-height: 1.5;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(6px);
 }
-.hp-label { font-size: 13px; color: #cbd5e1; display: block; margin-bottom: 5px; }
-.hp-label b { color: #00e676; font-size: 17px; }
-.hp-track { width: 100%; height: 10px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; }
-.hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #00e676, #00d2ff); transition: width 0.15s; }
+#hubBadgeWidget b { color: #00ffff; }
+#hubBadgeWidget .hub-xp { color: #00e676; font-weight: bold; }
+#hubBadgeWidget .hub-links { margin-top: 4px; display: flex; gap: 6px; }
+#hubBadgeWidget a {
+  font-size: 11px; padding: 3px 8px; border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.22);
+  background: rgba(255,255,255,0.08);
+  color: #e2e8f0; text-decoration: none;
+}
+#hubBadgeWidget a:hover { background: rgba(255,255,255,0.18); }
 
-.hud-bottom-right { position: absolute; bottom: 18px; right: 18px; text-align: right; pointer-events: auto; }
-.weapon-slots { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 8px; }
-.slot-btn {
-  padding: 5px 10px; border-radius: 7px; font-size: 11px; font-weight: bold;
-  background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(255,255,255,0.2);
-  color: #94a3b8; cursor: pointer;
+/* ===== 跨站好友邀請與自動加入模組 ===== */
+#hubInvBtn {
+  position: fixed; top: 14px; right: 16px; z-index: 45;
+  padding: 7px 14px; border-radius: 999px; border: 1px solid #00ffff;
+  background: rgba(15, 23, 42, 0.9); color: #00ffff;
+  font-size: 13px; font-weight: bold; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.4);
 }
-.slot-btn.active { border-color: #00ffff; color: #00ffff; background: rgba(0,255,255,0.15); }
-.ammo-box {
-  background: rgba(10, 15, 28, 0.85); border: 1px solid rgba(0,255,255,0.35);
-  border-radius: 10px; padding: 8px 14px; display: inline-flex; align-items: baseline; gap: 12px;
+#hubInvPanel {
+  display: none; position: fixed; top: 56px; right: 16px; z-index: 46;
+  width: 240px; max-height: 280px; overflow-y: auto;
+  background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(0,255,255,0.45);
+  border-radius: 12px; padding: 12px; color: #fff; font-size: 12px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.55);
 }
-#weaponName { font-size: 13px; color: #ffeb3b; font-weight: bold; }
-.ammo-count b { font-size: 26px; color: #00ffff; }
-.ammo-count { font-size: 14px; color: #94a3b8; }
-.reload-hint { font-size: 12px; color: #ff9f43; min-height: 16px; margin-top: 4px; }
+.hi-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.hi-row button { padding: 4px 9px; border-radius: 6px; border: none; background: #00e676; color: #070a14; font-weight: bold; font-size: 11px; cursor: pointer; }
+#hubInvToastBox { position: fixed; bottom: 20px; right: 20px; z-index: 99; display: flex; flex-direction: column; gap: 10px; max-width: 290px; }
+.hit-card { background: rgba(15,23,42,0.96); border: 1px solid #00ffff; border-radius: 12px; padding: 12px; font-size: 13px; color: #fff; box-shadow: 0 8px 28px rgba(0,255,255,0.25); }
+.hit-actions { display: flex; gap: 8px; margin-top: 8px; }
+.hit-actions a, .hit-actions button { flex: 1; text-align: center; padding: 6px; border-radius: 8px; font-size: 12px; font-weight: bold; text-decoration: none; border: none; cursor: pointer; }
+.hit-join { background: #00e676; color: #070a14; }
+.hit-dismiss { background: rgba(255,255,255,0.12); color: #cbd5e1; }
 
-/* 大廳 & 選槍軍械庫 */
-#lobbyOverlay {
-  position: fixed; inset: 0; z-index: 30;
-  background: radial-gradient(circle at 50% 25%, #1e1b4b 0%, #070a14 68%);
-  display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto;
+@media (max-height: 560px) and (orientation: landscape) {
+  #ui { overflow: hidden; padding: 0; justify-content: center; }
+  #ui .panel {
+    display: flex; flex-direction: row; align-items: stretch; gap: 14px;
+    width: 94vw; max-width: 760px; max-height: 92dvh; padding: 12px 16px;
+    box-sizing: border-box; text-align: center;
+  }
+  .lobby-left { flex: 1.35; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .lobby-right {
+    flex: 0.9; display: flex; flex-direction: column; justify-content: flex-start;
+    border-left: 1px solid rgba(0, 255, 255, 0.22); padding-left: 14px; min-width: 0;
+  }
+  #ui .panel h2 { font-size: 16px; margin: 0 0 4px 0; }
+  #ui .lobby-hint { display: none; }
+  #ui input, #ui button, #ui select { padding: 6px 10px; margin: 2px 2px; font-size: 12px; }
+  #nicknameInput, #mapSelect, #rangeBtn { width: 92% !important; max-width: 260px; box-sizing: border-box; }
+  #joinId { width: 115px !important; }
+  #statusMsg { margin-top: 2px; font-size: 12px; line-height: 1.35; }
+  #enterHostBtn { width: 100% !important; margin: 6px 0 0 0; }
+  #leaderboardPanel {
+    flex: 1; margin-top: 8px; padding: 6px 10px;
+    max-height: none; min-height: 120px; overflow-y: auto; font-size: 11px;
+  }
 }
-.lobby-card {
-  width: 100%; max-width: 720px; background: rgba(15, 23, 42, 0.94);
-  border: 1px solid rgba(0, 255, 255, 0.4); border-radius: 18px;
-  padding: 26px 22px; text-align: center; box-shadow: 0 0 40px rgba(0,255,255,0.16);
-}
-.lobby-badge {
-  display: inline-block; font-size: 11px; font-weight: bold; color: #00ffff;
-  border: 1px solid #00ffff; padding: 3px 12px; border-radius: 999px; margin-bottom: 8px; letter-spacing: 1px;
-}
-.lobby-card h1 { font-size: 28px; margin-bottom: 6px; text-shadow: 0 0 14px rgba(0,255,255,0.5); }
-.lobby-sub { font-size: 13px; color: #94a3b8; margin-bottom: 18px; }
-
-.loadout-section { text-align: left; margin-bottom: 18px; }
-.loadout-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 14px; }
-.count-pill { background: rgba(0, 230, 118, 0.18); color: #00e676; border: 1px solid #00e676; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; }
-.weapon-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.w-card {
-  background: rgba(255,255,255,0.04); border: 2px solid rgba(255,255,255,0.14);
-  border-radius: 12px; padding: 12px; cursor: pointer; transition: 0.18s; position: relative;
-}
-.w-card:hover { border-color: rgba(0,255,255,0.5); }
-.w-card.selected { border-color: #00ffff; background: rgba(0,255,255,0.12); box-shadow: 0 0 16px rgba(0,255,255,0.2); }
-.w-order {
-  position: absolute; top: 8px; right: 8px; width: 22px; height: 22px;
-  border-radius: 50%; background: #00e676; color: #070a14; font-weight: bold; font-size: 12px;
-  display: flex; align-items: center; justify-content: center;
-}
-.w-name { font-size: 15px; font-weight: bold; color: #fff; margin-bottom: 4px; }
-.w-type { font-size: 11px; color: #ffeb3b; margin-bottom: 6px; }
-.w-stats { font-size: 11px; color: #cbd5e1; line-height: 1.5; }
-
-.room-controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 12px; }
-.room-controls input {
-  flex: 1; min-width: 210px; padding: 11px 14px; border-radius: 10px;
-  border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.45); color: #fff; font-size: 14px;
-}
-.btn-primary, .btn-secondary {
-  padding: 11px 20px; border-radius: 10px; border: none; font-size: 14px; font-weight: bold; cursor: pointer;
-}
-.btn-primary { background: linear-gradient(90deg, #00d2ff, #00e676); color: #070a14; }
-.btn-secondary { background: linear-gradient(90deg, #ff5252, #ff9f43); color: #070a14; }
-.lobby-tip { font-size: 12px; color: #94a3b8; }
-
-/* 陣亡重生 */
-#respawnOverlay {
-  position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,0.58);
-  display: flex; align-items: center; justify-content: center;
-}
-.respawn-box {
-  background: rgba(15,23,42,0.95); border: 1px solid #ff5252; border-radius: 14px;
-  padding: 22px 34px; text-align: center;
-}
-.respawn-box h2 { color: #ff5252; margin-bottom: 6px; }
-.respawn-box b { color: #ffeb3b; font-size: 22px; }
-
-/* 手機控制 */
-#mobileControls { position: fixed; inset: auto 12px 92px 12px; z-index: 15; justify-content: space-between; pointer-events: none; }
-.mob-left, .mob-right { display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
-.mob-row { display: flex; gap: 6px; }
-#mobileControls button {
-  width: 48px; height: 48px; border-radius: 12px; border: 1px solid rgba(0,255,255,0.4);
-  background: rgba(15,23,42,0.65); color: #fff; font-weight: bold; font-size: 14px;
-}
-#mobileControls .mob-fire { width: 76px; height: 54px; background: rgba(255, 82, 82, 0.75); border-color: #ff5252; }
