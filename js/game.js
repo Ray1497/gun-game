@@ -250,7 +250,7 @@ function addBox(w, h, d, x, z, yBottom = 0, mat = wallMat, trimMat = null) {
 }
 function addObstacle(w, h, d, x, z, mat = wallMat, trimMat = null) { return addBox(w, h, d, x, z, 0, mat, trimMat); }
 
-// 修正：將斜坡底下分成 4 段階梯式實體碰撞體，徹底封死斜坡後面與兩側空洞
+// 6 階填補塊加上 isRampFill: true，封死斜坡後面與側面，同時避免正面走上去卡頓
 function addRamp(w, d, x, z, yLow, yHigh, dir, mat = pillarMat, railMat = null) {
   const rise = yHigh - yLow, isX = dir === '+x' || dir === '-x';
   const len = isX ? w : d, slopeLen = Math.hypot(len, rise), angle = Math.atan2(rise, len), thick = 0.25;
@@ -270,7 +270,7 @@ function addRamp(w, d, x, z, yLow, yHigh, dir, mat = pillarMat, railMat = null) 
   mapGroup.add(group); obstacles.push(mesh);
   ramps.push({ x, z, hx: w / 2, hz: d / 2, yLow, yHigh, dir });
 
-  const segs = 4;
+  const segs = 6;
   for (let i = 0; i < segs; i++) {
     const t0 = i / segs;
     const t1 = (i + 1) / segs;
@@ -283,13 +283,13 @@ function addRamp(w, d, x, z, yLow, yHigh, dir, mat = pillarMat, railMat = null) 
       const sx = dir === '+x'
         ? (x - w / 2 + segW * (i + 0.5))
         : (x + w / 2 - segW * (i + 0.5));
-      colliders.push({ x: sx, z, hx: segW / 2, hz: d / 2, minY: yLow, maxY: yLow + segH - 0.15 });
+      colliders.push({ x: sx, z, hx: segW / 2, hz: d / 2, minY: yLow, maxY: yLow + segH - 0.15, isRampFill: true });
     } else {
       const segD = d / segs;
       const sz = dir === '+z'
         ? (z - d / 2 + segD * (i + 0.5))
         : (z + d / 2 - segD * (i + 0.5));
-      colliders.push({ x, z: sz, hx: w / 2, hz: segD / 2, minY: yLow, maxY: yLow + segH - 0.15 });
+      colliders.push({ x, z: sz, hx: w / 2, hz: segD / 2, minY: yLow, maxY: yLow + segH - 0.15, isRampFill: true });
     }
   }
   return group;
@@ -354,10 +354,11 @@ function addCitySkyline() {
   }
 }
 
-// 修正：收緊斜坡吸附高度，避免從後面/側面瞬移上斜坡
+// 跳過 isRampFill，不讓階梯塊干擾斜坡高度平滑計算
 function getGroundHeight(x, z, footY) {
   let maxGround = 0;
   for (const c of colliders) {
+    if (c.isRampFill) continue;
     if (x > c.x - c.hx - 0.35 && x < c.x + c.hx + 0.35 && z > c.z - c.hz - 0.35 && z < c.z + c.hz + 0.35) {
       if (footY >= c.maxY - STEP_HEIGHT && c.maxY > maxGround) maxGround = c.maxY;
     }
@@ -719,9 +720,28 @@ function resetMatchState() {
 document.getElementById('rematchBtn').addEventListener('click', () => { if (gameMode === 'mp') sendNet({ type: 'rematch' }); resetMatchState(); });
 document.getElementById('matchExitBtn').addEventListener('click', () => { matchOverModal.style.display = 'none'; exitToLobby(); });
 
+// 判斷目前腳的位置是否已經在某個斜坡表面附近
+function isOnRampSurface(x, z, footY) {
+  for (const r of ramps) {
+    if (x >= r.x - r.hx - 0.25 && x <= r.x + r.hx + 0.25 && z >= r.z - r.hz - 0.25 && z <= r.z + r.hz + 0.25) {
+      let t = 0;
+      if (r.dir === '+x') t = (x - (r.x - r.hx)) / (r.hx * 2);
+      else if (r.dir === '-x') t = ((r.x + r.hx) - x) / (r.hx * 2);
+      else if (r.dir === '+z') t = (z - (r.z - r.hz)) / (r.hz * 2);
+      else if (r.dir === '-z') t = ((r.z + r.hz) - z) / (r.hz * 2);
+      t = Math.max(0, Math.min(1, t));
+      const ry = r.yLow + (r.yHigh - r.yLow) * t;
+      if (footY >= ry - 0.75 && footY <= ry + 0.85) return true;
+    }
+  }
+  return false;
+}
+
 const PLAYER_RADIUS = 0.55;
 function resolveCollisions(pos, footY = 0) {
+  const onRamp = isOnRampSurface(pos.x, pos.z, footY);
   for (const c of colliders) {
+    if (onRamp && c.isRampFill) continue; // 走在斜坡表面時，直接忽略底下的填補塊
     if (footY >= c.maxY - STEP_HEIGHT || footY + 1.65 <= c.minY) continue;
     const closestX = Math.max(c.x - c.hx, Math.min(pos.x, c.x + c.hx));
     const closestZ = Math.max(c.z - c.hz, Math.min(pos.z, c.z + c.hz));
