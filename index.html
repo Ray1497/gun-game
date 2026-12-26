@@ -2,114 +2,169 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>霓虹戰術槍戰 — Gun Game V2</title>
-  <link rel="stylesheet" href="css/style.css?v=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>單檔 HTML 多人混戰 3D FPS + 4人 AI 大混戰 + 立體雙地圖</title>
+  <link rel="stylesheet" href="./css/style.css?v=1" />
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
 <body>
-  <!-- 3D 畫布 -->
-  <canvas id="gameCanvas"></canvas>
 
-  <!-- 準心與命中反饋 -->
-  <div id="crosshair">
-    <div class="ch-line ch-top"></div>
-    <div class="ch-line ch-bottom"></div>
-    <div class="ch-line ch-left"></div>
-    <div class="ch-line ch-right"></div>
-    <div class="ch-dot"></div>
-  </div>
-  <div id="hitMarker"></div>
-  <div id="scopeOverlay">
-    <div class="scope-circle">
-      <div class="scope-h"></div>
-      <div class="scope-v"></div>
-    </div>
-  </div>
-  <div id="damageFlash"></div>
-
-  <!-- 遊戲中 HUD -->
-  <div id="hud" style="display:none;">
-    <div class="hud-top-left">
-      <div class="stat-pill">🏠 房間：<b id="hudRoom">單人 AI</b></div>
-      <div class="stat-pill">💀 擊殺：<b id="hudKills">0</b></div>
-      <div class="stat-pill">🎯 存活：<b id="hudAlive">1</b></div>
-    </div>
-
-    <div class="hud-top-right">
-      <button id="muteBtn" class="hud-btn" type="button">🔊</button>
-      <button id="leaveBtn" class="hud-btn danger" type="button">離開</button>
-    </div>
-
-    <div id="killFeed"></div>
-    <div id="centerBanner"></div>
-
-    <!-- 底部武器與血量 -->
-    <div class="hud-bottom-left">
-      <div class="hp-bar-wrap">
-        <span class="hp-label">HP <b id="hpVal">100</b></span>
-        <div class="hp-track"><div id="hpFill" class="hp-fill"></div></div>
-      </div>
-    </div>
-
-    <div class="hud-bottom-right">
-      <div id="weaponSlots" class="weapon-slots"></div>
-      <div class="ammo-box">
-        <span id="weaponName">M4A1</span>
-        <span class="ammo-count"><b id="ammoCur">30</b> / <span id="ammoMax">30</span></span>
-      </div>
-      <div id="reloadHint" class="reload-hint"></div>
+  <div id="hubBadgeWidget">
+    <div id="hubBadgeText">☁ 訪客模式（從總站登入可同步戰績）</div>
+    <div class="hub-links">
+      <a href="https://ray1497.github.io/game67/" target="_self">← 回雙遊戲總站</a>
     </div>
   </div>
 
-  <!-- 手機觸控控制（小螢幕顯示） -->
-  <div id="mobileControls" style="display:none;">
-    <div class="mob-left">
-      <button id="btnUp" type="button">↑</button>
-      <div class="mob-row">
-        <button id="btnLeft" type="button">←</button>
-        <button id="btnDown" type="button">↓</button>
-        <button id="btnRight" type="button">→</button>
-      </div>
-    </div>
-    <div class="mob-right">
-      <button id="btnFire" class="mob-fire" type="button">🔥 開火</button>
-      <button id="btnReload" type="button">🔄 換彈</button>
-      <button id="btnJump" type="button">⬆ 跳躍</button>
-    </div>
-  </div>
-
-  <!-- 開局大廳 + 選 3 把槍軍械庫 -->
-  <div id="lobbyOverlay">
-    <div class="lobby-card">
-      <div class="lobby-badge">TACTICAL ARENA V2</div>
-      <h1>🔫 霓虹戰術槍戰</h1>
-      <p class="lobby-sub" id="userBadge">👤 訪客模式（登入 Game Hub 總站可同步戰績）</p>
-
-      <div class="loadout-section">
-        <div class="loadout-header">
-          <span>🎒 請選擇 <b>3 把武器</b> 入場</span>
-          <span id="loadoutCount" class="count-pill">已選 3 / 3</span>
+  <div id="ui">
+    <div class="panel">
+      <div class="lobby-left">
+        <h2 style="margin-top:0; color:#0ff;">霓虹方塊 FPS (雙地圖混戰)</h2>
+        <p class="lobby-hint" style="font-size:12px; color:#ccc;">電腦：WASD 移動 / Space 跳躍 / R 換彈 / 1-3 切槍 / ESC 暫停<br />左鍵射擊（步槍連發） / 狙擊右鍵開鏡 / 先得 10 分勝</p>
+        <div style="margin-bottom:6px;">
+          <input id="nicknameInput" placeholder="輸入你的暱稱 (例: 小明)" maxlength="12" style="width:220px; text-align:center;" />
         </div>
-        <div id="weaponPicker" class="weapon-picker"></div>
+        <div style="margin-bottom:8px;">
+          <select id="mapSelect" style="width:248px; text-align:center;">
+            <option value="arena">地圖 1：霓虹競技場 (黑夜平面)</option>
+            <option value="skydeck">地圖 2：立體天台 (白天+強力跳墊+斜坡)</option>
+          </select>
+        </div>
+        <div>
+          <button id="hostBtn" type="button">建立混戰房間 (房主)</button>
+          <button id="openSettingsBtn" type="button" style="background:#2d2d44; color:#0ff; border:1px solid #0ff;">⚙ 設定</button>
+        </div>
+        <div style="margin-top:8px;">
+          <input id="joinId" placeholder="輸入 4 位數房號" maxlength="4" />
+          <button id="joinBtn" type="button">加入混戰</button>
+        </div>
+        <div style="margin-top:10px; display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap;">
+          <button id="botBtn" type="button" style="background:#a55eea; color:#fff; margin:0;">🤖 1v1 AI</button>
+          <button id="ffaBotBtn" type="button" style="background:#ff5252; color:#fff; margin:0;">🔥 4 人 AI 大混戰</button>
+          <select id="botDiff" style="margin:0; font-size:13px;">
+            <option value="easy">簡單</option>
+            <option value="normal" selected>普通</option>
+            <option value="hard">困難</option>
+          </select>
+        </div>
+        <div style="margin-top:10px;">
+          <button id="rangeBtn" type="button" style="background:#ff9f43; width:240px;">🎯 靶場挑戰 (限時 60 秒)</button>
+        </div>
       </div>
 
-      <div class="room-controls">
-        <input id="roomInput" type="text" placeholder="輸入房號連線（留空為單人 AI 戰）" maxlength="12" />
-        <button id="startAiBtn" class="btn-primary" type="button">🤖 開始 AI 戰</button>
-        <button id="joinRoomBtn" class="btn-secondary" type="button">🌐 連線對戰</button>
+      <div class="lobby-right">
+        <div id="statusMsg">尚未連線</div>
+        <div id="lobbyPlayerList" style="display:none; margin-top:6px; font-size:12px; color:#0ff;"></div>
+        <button id="enterHostBtn" type="button">立即進入遊戲</button>
+        <div id="leaderboardPanel">
+          <div class="lb-title">🏆 靶場最高分排行榜 Top 10</div>
+          <div id="leaderboardList">載入中...</div>
+        </div>
       </div>
-      <div class="lobby-tip" id="lobbyTip">操作：WASD 移動 · 滑鼠轉向 · 左鍵開火 · 右鍵瞄準 · R 換彈 · 1/2/3 切槍 · Space 跳躍</div>
     </div>
   </div>
 
-  <!-- 陣亡 / 重生倒數 -->
-  <div id="respawnOverlay" style="display:none;">
-    <div class="respawn-box">
-      <h2>你已被擊倒</h2>
-      <p>將於 <b id="respawnTimer">3</b> 秒後重生</p>
+  <div id="settingsModal">
+    <div class="panel" style="min-width:280px;">
+      <h3 style="margin-top:0; color:#0ff;">⚙ 遊戲設定</h3>
+      <div class="setting-row">
+        <div class="setting-label">
+          <span>滑鼠 / 觸控靈敏度</span>
+          <b id="sensValue" style="color:#0ff;">1.0</b>
+        </div>
+        <input id="sensSlider" class="setting-slider" type="range" min="0.2" max="3.0" step="0.1" value="1.0" />
+      </div>
+      <div class="setting-row">
+        <div class="setting-label">
+          <span>音效音量</span>
+          <b id="volValue" style="color:#0ff;">100%</b>
+        </div>
+        <input id="volSlider" class="setting-slider" type="range" min="0" max="100" step="5" value="100" />
+      </div>
+      <div style="margin-top:20px;">
+        <button id="closeSettingsBtn" type="button" style="width:140px;">完成</button>
+      </div>
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=1"></script>
+  <div id="matchOverModal">
+    <div class="panel" style="min-width:280px;">
+      <h2 id="matchResultTitle" style="margin-top:0; color:#ffeb3b;">對戰結束</h2>
+      <p id="matchResultScore" style="font-size:16px; margin:12px 0 8px 0;"></p>
+      <p id="matchSyncNote" style="font-size:12px; color:#00e676; margin:0 0 16px 0;"></p>
+      <div style="display:flex; justify-content:center; gap:10px;">
+        <button id="rematchBtn" type="button">再戰一場</button>
+        <button id="matchExitBtn" type="button" style="background:#ff5252; color:#fff;">回到大廳</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="lowHpVignette"></div>
+    <div id="hitFlash"></div>
+    <div id="toast"></div>
+    <div id="spectateBanner" style="display:none; position:absolute; top:14%; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.72); border:1px solid #ff5252; color:#fff; padding:8px 18px; border-radius:8px; font-size:15px; font-weight:bold; z-index:18;">
+      觀戰中：<span id="spectateTarget" style="color:#ffeb3b;">對手</span>（<span id="respawnTimer">2.2</span>s 後重生）
+    </div>
+    <div id="timerBox">60s</div>
+    <div id="scopeOverlay"></div>
+    <div id="crosshair"></div>
+    <div id="hitmarker"></div>
+    <div id="stats">
+      <div>HP: <b id="hp">100</b> / 100</div>
+      <div class="hp-bar-wrap"><div id="hpBarFill"></div></div>
+      <div>得分: <span id="score">0</span></div>
+      <div>彈藥: <span id="ammo">20</span> / <span id="maxAmmo">20</span> <span id="reloadTip" style="color:#ff9f43; font-size:14px;"></span></div>
+      <div id="speedBadge">⚡ 疾跑加速中！</div>
+    </div>
+    <div id="roomInfo">房號 / 模式: <span id="myId">無</span></div>
+    <div id="scoreboard">
+      <div class="sb-title">記分板 (先得 10 勝)</div>
+      <div id="sbList"></div>
+    </div>
+    <div id="killFeed"></div>
+
+    <div id="weaponBar">
+      <div class="w-slot active" data-w="rifle">[1] 步槍</div>
+      <div class="w-slot" data-w="shotgun">[2] 霰彈</div>
+      <div class="w-slot" data-w="sniper">[3] 狙擊</div>
+    </div>
+
+    <canvas id="radarCanvas" width="140" height="140"></canvas>
+
+    <div id="mobileControls">
+      <div id="joystickArea"><div id="joystickKnob"></div></div>
+      <div id="mobShoot" class="mob-btn">開火</div>
+      <div id="mobJump" class="mob-btn">跳躍</div>
+      <div id="mobReload" class="mob-btn">換彈</div>
+      <div id="mobCycle" class="mob-btn">換槍</div>
+      <div id="mobScope" class="mob-btn">開鏡</div>
+    </div>
+
+    <div id="pauseActions">
+      <button id="fullscreenBtn" type="button">⛶ 全螢幕</button>
+      <button id="hudSettingsBtn" type="button">⚙ 設定</button>
+      <button id="exitBtn" type="button">退出</button>
+    </div>
+
+    <div id="pauseOverlay">
+      <div class="panel">
+        <h2 style="margin:0 0 8px 0; color:#0ff;">⏸ 遊戲暫停</h2>
+        <button id="resumeBtn" type="button" style="background:#00e676; color:#000;">繼續遊戲</button>
+        <button id="pauseSettingsBtn" type="button" style="background:#2d2d44; color:#0ff; border:1px solid #0ff;">⚙ 遊戲設定</button>
+        <button id="pauseFullscreenBtn" type="button" style="background:#2d2d44; color:#fff; border:1px solid #555;">⛶ 切換全螢幕</button>
+        <button id="pauseExitBtn" type="button" style="background:#ff5252; color:#fff;">退出到大廳</button>
+      </div>
+    </div>
+  </div>
+
+  <button id="hubInvBtn" type="button" style="display:none;">👥 邀請好友</button>
+  <div id="hubInvPanel"></div>
+  <div id="hubInvToastBox"></div>
+
+  <script src="./js/config.js?v=1"></script>
+  <script src="./js/game.js?v=1"></script>
+  <script src="./js/hub-invite.js?v=1"></script>
 </body>
 </html>
